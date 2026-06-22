@@ -1,0 +1,230 @@
+"""
+EvidenceVault BSA — SQLAlchemy ORM Models.
+
+Tables:
+  • Case               — parent entity, every evidence item belongs to a case.
+  • EvidenceRecord     — uploaded file plus integrity and device data.
+  • ChainOfCustodyEvent— custody lifecycle log per evidence item.
+  • CertificateRecord  — Section 63 BSA certificates linked to evidence.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import DeclarativeBase, relationship
+
+
+class Base(DeclarativeBase):
+    """Shared declarative base for all models."""
+    pass
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _new_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+# ══════════════════════════════════════════════
+# CASE
+# ══════════════════════════════════════════════
+
+class Case(Base):
+    """A legal case / matter to which evidence items are attached."""
+
+    __tablename__ = "cases"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+    case_number = Column(String(128), unique=True, nullable=False)
+    case_name = Column(String(512), nullable=False)
+    matter_type = Column(String(128), nullable=True)
+    client_name = Column(String(256), nullable=True)
+    opposing_party = Column(String(256), nullable=True)
+    advocate_name = Column(String(256), nullable=True)
+    case_description = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
+
+    # Relationships
+    evidence_items = relationship(
+        "EvidenceRecord",
+        back_populates="case",
+        cascade="all, delete-orphan",
+        order_by="EvidenceRecord.upload_timestamp.desc()",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Case {self.case_number} '{self.case_name}'>"
+
+
+# ══════════════════════════════════════════════
+# EVIDENCE RECORD
+# ══════════════════════════════════════════════
+
+class EvidenceRecord(Base):
+    """Represents a single piece of uploaded electronic evidence."""
+
+    __tablename__ = "evidence_records"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+
+    # ── Case association ──
+    case_id = Column(
+        String(36),
+        ForeignKey("cases.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    # ── File information ──
+    file_name = Column(String(512), nullable=False)
+    file_size = Column(Integer, nullable=False)  # bytes
+    file_type = Column(String(128), nullable=False)  # MIME type
+
+    # ── Hash values ──
+    sha256_hash = Column(String(64), nullable=False)
+    sha1_hash = Column(String(40), nullable=False)
+    md5_hash = Column(String(32), nullable=False)
+
+    # ── Extracted metadata stored as JSON text ──
+    metadata_json = Column(Text, nullable=True)
+
+    # ── Evidence intake fields ──
+    evidence_number = Column(String(128), nullable=True)
+    description = Column(Text, nullable=True)
+    source_of_evidence = Column(String(512), nullable=True)
+    date_received = Column(DateTime, nullable=True)
+    received_from = Column(String(256), nullable=True)
+    uploaded_by = Column(String(256), nullable=True)
+
+    # ── Device information (BSA Schedule fields) ──
+    device_type = Column(String(64), nullable=True)
+    device_make = Column(String(256), nullable=True)
+    device_model = Column(String(256), nullable=True)
+    device_colour = Column(String(128), nullable=True)
+    device_serial = Column(String(256), nullable=True)
+    device_imei = Column(String(64), nullable=True)
+    device_uin = Column(String(128), nullable=True)
+    device_uid = Column(String(128), nullable=True)
+    device_mac_address = Column(String(64), nullable=True)
+    device_cloud_identifier = Column(String(512), nullable=True)
+
+    # ── Control information ──
+    device_owned_by = Column(String(256), nullable=True)
+    device_maintained_by = Column(String(256), nullable=True)
+    device_managed_by = Column(String(256), nullable=True)
+    device_operated_by = Column(String(256), nullable=True)
+    device_location = Column(String(512), nullable=True)
+
+    # ── Provenance ──
+    upload_timestamp = Column(DateTime, default=_utcnow, nullable=False)
+    status = Column(String(16), default="active", nullable=False)
+
+    # ── File path on disk (relative to uploads dir) ──
+    stored_path = Column(String(1024), nullable=True)
+
+    # ── Relationships ──
+    case = relationship("Case", back_populates="evidence_items")
+    certificates = relationship(
+        "CertificateRecord",
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+    )
+    coc_events = relationship(
+        "ChainOfCustodyEvent",
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+        order_by="ChainOfCustodyEvent.timestamp",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Evidence {self.id[:8]}… '{self.file_name}'>"
+
+
+# ══════════════════════════════════════════════
+# CHAIN OF CUSTODY EVENT
+# ══════════════════════════════════════════════
+
+class ChainOfCustodyEvent(Base):
+    """Logs every transfer and significant event in the life of the evidence."""
+
+    __tablename__ = "coc_events"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+    evidence_id = Column(
+        String(36),
+        ForeignKey("evidence_records.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    timestamp = Column(DateTime, default=_utcnow, nullable=False)
+
+    event_type = Column(String(128), nullable=False)  # e.g. Intake, Transfer, Analysis
+    person_handling = Column(String(256), nullable=True)
+    from_person = Column(String(256), nullable=True)
+    to_person = Column(String(256), nullable=True)
+    storage_location = Column(String(512), nullable=True)
+    remarks = Column(Text, nullable=True)
+
+    # Relationships
+    evidence = relationship("EvidenceRecord", back_populates="coc_events")
+
+    def __repr__(self) -> str:
+        return f"<CoC Event {self.event_type} on {self.timestamp}>"
+
+
+# ══════════════════════════════════════════════
+# CERTIFICATE RECORD
+# ══════════════════════════════════════════════
+
+class CertificateRecord(Base):
+    """Section 63 BSA certificate linked to an evidence record."""
+
+    __tablename__ = "certificate_records"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+    evidence_id = Column(
+        String(36),
+        ForeignKey("evidence_records.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    certificate_number = Column(String(32), unique=True, nullable=False)
+
+    # Part A — Certifier (Party)
+    certifier_name = Column(String(256), nullable=False)
+    certifier_parentage = Column(String(256), nullable=False)
+    certifier_designation = Column(String(256), nullable=True)
+    certifier_address = Column(Text, nullable=False)
+    device_lawful_control = Column(Boolean, default=False, nullable=False)
+    device_proper_working = Column(Boolean, default=False, nullable=False)
+    ordinary_course = Column(Boolean, default=False, nullable=False)
+
+    # Part B — Expert (optional)
+    expert_name = Column(String(256), nullable=True)
+    expert_parentage = Column(String(256), nullable=True)
+    expert_designation = Column(String(256), nullable=True)
+    expert_address = Column(Text, nullable=True)
+    expert_remarks = Column(Text, nullable=True)
+
+    # Metadata
+    place_of_signing = Column(String(256), nullable=False)
+    generated_at = Column(DateTime, default=_utcnow, nullable=False)
+    pdf_path = Column(String(1024), nullable=True)
+
+    # Relationships
+    evidence = relationship("EvidenceRecord", back_populates="certificates")
+
+    def __repr__(self) -> str:
+        return f"<Certificate {self.certificate_number}>"

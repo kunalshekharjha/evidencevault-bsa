@@ -1,0 +1,148 @@
+"""
+EvidenceVault BSA — Application Configuration & Constants.
+
+Centralises all configurable values so they can be adjusted
+in a single place without touching business logic.
+"""
+
+import enum
+from pathlib import Path
+
+# ──────────────────────────────────────────────
+# Application Identity
+# ──────────────────────────────────────────────
+APP_NAME = "EvidenceVault BSA"
+APP_VERSION = "1.0.0"
+APP_TAGLINE = "Electronic Evidence Management & Section 63 Compliance Assistant"
+APP_DESCRIPTION = (
+    "Assist lawyers, litigants, investigators and forensic professionals "
+    "in documenting, preserving, and preparing electronic evidence for "
+    "court proceedings under the Bharatiya Sakshya Adhiniyam, 2023."
+)
+
+# ──────────────────────────────────────────────
+# Directory Paths
+# ──────────────────────────────────────────────
+BASE_DIR = Path(__file__).resolve().parent.parent
+UPLOAD_DIR = BASE_DIR / "uploads"
+EXPORT_DIR = BASE_DIR / "exports"
+DATABASE_DIR = BASE_DIR / "data"
+
+# Ensure directories exist
+for _dir in (UPLOAD_DIR, EXPORT_DIR, DATABASE_DIR):
+    _dir.mkdir(parents=True, exist_ok=True)
+
+# ──────────────────────────────────────────────
+# Database
+# ──────────────────────────────────────────────
+DATABASE_URL = f"sqlite:///{DATABASE_DIR / 'evidencevault.db'}"
+
+# ──────────────────────────────────────────────
+# Hashing
+# ──────────────────────────────────────────────
+SUPPORTED_HASH_ALGORITHMS = ["SHA-256", "SHA-1", "MD5"]
+DEFAULT_HASH_ALGORITHM = "SHA-256"
+HASH_CHUNK_SIZE = 8192  # bytes per read when streaming
+
+# ──────────────────────────────────────────────
+# Upload Limits
+# ──────────────────────────────────────────────
+MAX_UPLOAD_SIZE_MB = 200
+
+# ──────────────────────────────────────────────
+# Certificate
+# ──────────────────────────────────────────────
+CERTIFICATE_PREFIX = "EVBSA"
+
+# ──────────────────────────────────────────────
+# Evidence Number Prefix
+# ──────────────────────────────────────────────
+EVIDENCE_PREFIX = "EV"
+
+
+class DeviceType(enum.Enum):
+    """Source device categories per BSA Schedule."""
+
+    COMPUTER = "Computer / Storage Media"
+    MOBILE = "Mobile Device"
+    DVR = "DVR / CCTV"
+    FLASH_DRIVE = "Flash Drive / Pen Drive"
+    CD_DVD = "CD / DVD"
+    SERVER = "Server"
+    CLOUD = "Cloud Storage"
+    OTHER = "Other"
+
+
+class EvidenceStatus(enum.Enum):
+    """Lifecycle status of an evidence record."""
+
+    ACTIVE = "active"
+    ARCHIVED = "archived"
+
+
+# ──────────────────────────────────────────────
+# Matter Types
+# ──────────────────────────────────────────────
+MATTER_TYPES = [
+    "Civil",
+    "Criminal",
+    "Arbitration",
+    "Consumer",
+    "Family",
+    "Intellectual Property",
+    "Labour & Employment",
+    "Tax",
+    "Corporate / Commercial",
+    "Cybercrime",
+    "Other",
+]
+
+# ──────────────────────────────────────────────
+# Chain of Custody Event Types
+# ──────────────────────────────────────────────
+COC_EVENT_TYPES = [
+    "Intake / Received",
+    "Transfer",
+    "Analysis / Examination",
+    "Storage",
+    "Imaging / Cloning",
+    "Court Submission",
+    "Return to Owner",
+    "Destruction",
+    "Other",
+]
+
+# ──────────────────────────────────────────────
+# Device Type Options
+# ──────────────────────────────────────────────
+DEVICE_TYPE_OPTIONS = [dt.value for dt in DeviceType]
+
+# ──────────────────────────────────────────────
+# UI — Page Keys (workflow-driven navigation)
+# ──────────────────────────────────────────────
+PAGE_CASES = "📁 Cases"
+PAGE_INTAKE = "📤 Evidence Intake"
+PAGE_REGISTER = "🗄️ Evidence Register"
+PAGE_COC = "🔗 Chain of Custody"
+PAGE_CERTIFICATE = "📜 Section 63 Certificates"
+PAGE_EXPORT = "📦 Exports"
+
+PAGES = [
+    PAGE_CASES,
+    PAGE_INTAKE,
+    PAGE_REGISTER,
+    PAGE_COC,
+    PAGE_CERTIFICATE,
+    PAGE_EXPORT,
+]
+
+# ──────────────────────────────────────────────
+# Legal Disclaimer
+# ──────────────────────────────────────────────
+LEGAL_DISCLAIMER = (
+    "This certificate has been generated based on information provided by "
+    "the user. The software does not independently verify the truth, "
+    "authenticity, admissibility, or legal validity of the evidence. "
+    "All certificates and reports should be reviewed and verified by a "
+    "qualified legal professional before submission in any court of law."
+)
