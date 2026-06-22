@@ -4,7 +4,7 @@
 
 A production-quality legal-tech application for documenting, preserving, and preparing electronic evidence for court proceedings under the **Bharatiya Sakshya Adhiniyam, 2023**.
 
-## ⚖️ Important Disclaimer
+## Important Disclaimer
 
 This software is an **evidence documentation and integrity-recording tool**, NOT a forensic validation system. It does **NOT**:
 
