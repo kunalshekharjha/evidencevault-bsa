@@ -71,6 +71,7 @@ def init_db() -> None:
         Case,
         CertificateRecord,
         ChainOfCustodyEvent,
+        CopilotDraft,
         EvidenceRecord,
     )
 

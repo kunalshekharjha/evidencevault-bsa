@@ -125,6 +125,7 @@ PAGE_INTAKE = "📤 Evidence Intake"
 PAGE_REGISTER = "🗄️ Evidence Register"
 PAGE_COC = "🔗 Chain of Custody"
 PAGE_CERTIFICATE = "📜 Section 63 Certificates"
+PAGE_COPILOT = "🤖 Compliance Copilot"
 PAGE_EXPORT = "📦 Exports"
 
 PAGES = [
@@ -133,8 +134,60 @@ PAGES = [
     PAGE_REGISTER,
     PAGE_COC,
     PAGE_CERTIFICATE,
+    PAGE_COPILOT,
     PAGE_EXPORT,
 ]
+
+# ──────────────────────────────────────────────
+# Legal Disclaimer
+# ──────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# Copilot Draft Statuses
+# ──────────────────────────────────────────────
+DRAFT_STATUS_DRAFT = "draft"
+DRAFT_STATUS_REVIEWED = "reviewed"
+DRAFT_STATUS_APPROVED = "approved"
+DRAFT_STATUS_FINALIZED = "finalized"
+
+DRAFT_VALID_TRANSITIONS = {
+    DRAFT_STATUS_DRAFT: [DRAFT_STATUS_REVIEWED],
+    DRAFT_STATUS_REVIEWED: [DRAFT_STATUS_APPROVED, DRAFT_STATUS_DRAFT],
+    DRAFT_STATUS_APPROVED: [DRAFT_STATUS_FINALIZED, DRAFT_STATUS_REVIEWED],
+    DRAFT_STATUS_FINALIZED: [],
+}
+
+# ──────────────────────────────────────────────
+# BSA Section 63 — Required Metadata Fields
+# ──────────────────────────────────────────────
+# Fields required by the statute for a valid Section 63 certificate.
+# Used by the Compliance Copilot gap checker.
+BSA_REQUIRED_FIELDS = {
+    # Critical — certificate is deficient without these
+    "critical": {
+        "sha256_hash": "SHA-256 hash value (Section 63(4)(c) — integrity proof)",
+        "file_name": "Original file name of the electronic record",
+        "file_type": "MIME type / format of the electronic record",
+    },
+    # Warning — strongly recommended for compliance
+    "warning": {
+        "device_type": "Type of device that produced the electronic record",
+        "device_imei": "IMEI number of the device (if mobile)",
+        "device_mac_address": "MAC address of the device (if networked)",
+        "device_uid": "Unique Identifier of the source device",
+        "device_serial": "Serial number of the source device",
+        "device_owned_by": "Person who owned the device (BSA Schedule field)",
+        "device_operated_by": "Person who operated the device (BSA Schedule field)",
+    },
+    # Info — best practice per Pune Bar Association 2026 guidelines
+    "info": {
+        "source_of_evidence": "Source / origin of the electronic evidence",
+        "device_make": "Make / manufacturer of the device",
+        "device_model": "Model of the device",
+        "device_location": "Location where the device was situated",
+        "device_maintained_by": "Person responsible for maintaining the device",
+        "device_managed_by": "Person responsible for managing the device",
+    },
+}
 
 # ──────────────────────────────────────────────
 # Legal Disclaimer

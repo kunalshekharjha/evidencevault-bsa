@@ -149,6 +149,12 @@ class EvidenceRecord(Base):
         cascade="all, delete-orphan",
         order_by="ChainOfCustodyEvent.timestamp",
     )
+    copilot_drafts = relationship(
+        "CopilotDraft",
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+        order_by="CopilotDraft.created_at.desc()",
+    )
 
     def __repr__(self) -> str:
         return f"<Evidence {self.id[:8]}… '{self.file_name}'>"
@@ -228,3 +234,56 @@ class CertificateRecord(Base):
 
     def __repr__(self) -> str:
         return f"<Certificate {self.certificate_number}>"
+
+
+# ══════════════════════════════════════════════
+# COPILOT DRAFT
+# ══════════════════════════════════════════════
+
+class CopilotDraft(Base):
+    """
+    AI Compliance Copilot draft record.
+
+    Tracks generated compliance gap reports and Part B certificate
+    narrative drafts.  Every draft enters as ``draft`` and MUST be
+    explicitly approved by a human expert before it can be used.
+
+    Lifecycle:  draft → reviewed → approved → finalized
+    """
+
+    __tablename__ = "copilot_drafts"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+    evidence_id = Column(
+        String(36),
+        ForeignKey("evidence_records.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    # Draft classification
+    draft_type = Column(String(64), nullable=False)  # part_b_narrative | compliance_report
+
+    # Generated content
+    generated_text = Column(Text, nullable=False)
+    edited_text = Column(Text, nullable=True)  # Human-edited version
+
+    # Compliance analysis
+    gap_report_json = Column(Text, nullable=True)  # Serialized gap findings
+
+    # User input
+    user_narrative = Column(Text, nullable=True)
+
+    # Lifecycle state — enforces human-in-the-loop
+    status = Column(String(32), default="draft", nullable=False)
+    reviewed_by = Column(String(256), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+
+    # Audit
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
+
+    # Relationships
+    evidence = relationship("EvidenceRecord", back_populates="copilot_drafts")
+
+    def __repr__(self) -> str:
+        return f"<CopilotDraft {self.id[:8]}… [{self.status}]>"

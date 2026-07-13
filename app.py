@@ -27,6 +27,7 @@ from config.settings import (
     PAGE_CASES,
     PAGE_CERTIFICATE,
     PAGE_COC,
+    PAGE_COPILOT,
     PAGE_EXPORT,
     PAGE_INTAKE,
     PAGE_REGISTER,
@@ -39,6 +40,7 @@ from ui.pages.upload import render_intake_page
 from ui.pages.evidence_register import render_evidence_register
 from ui.pages.chain_of_custody import render_coc_page
 from ui.pages.certificate import render_certificate_page
+from ui.pages.copilot import render_copilot_page
 from ui.pages.export import render_export_page
 
 
@@ -75,6 +77,8 @@ def main() -> None:
             render_coc_page(session)
         elif selected_page == PAGE_CERTIFICATE:
             render_certificate_page(session)
+        elif selected_page == PAGE_COPILOT:
+            render_copilot_page(session)
         elif selected_page == PAGE_EXPORT:
             render_export_page(session)
         else:
