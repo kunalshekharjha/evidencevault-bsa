@@ -52,12 +52,17 @@ class TestGetEvidenceById:
 class TestUpdateEvidence:
     """Test evidence updates."""
 
-    def test_update_case_number(self, session, sample_evidence):
+    def test_case_number_is_not_an_evidence_field(self, session, sample_evidence):
+        """
+        Case number lives on the Case, not the evidence record, so it
+        cannot be set through update_evidence.
+        """
         updated = update_evidence(
             sample_evidence.id, {"case_number": "CASE-NEW"}, session
         )
         assert updated is not None
-        assert updated.case_number == "CASE-NEW"
+        assert not hasattr(updated, "case_number")
+        assert updated.case.case_number == "CASE-2024-001"
 
     def test_update_status(self, session, sample_evidence):
         updated = update_evidence(
@@ -118,3 +123,57 @@ class TestGetEvidenceMetadata:
         session.flush()
         meta = get_evidence_metadata(record)
         assert meta == {}
+
+
+class TestSafeFilename:
+    """
+    An untrusted filename must reduce to one harmless path component.
+
+    The same name is used for the file written under uploads/ and for
+    the entry path inside an export ZIP, so a traversal segment would
+    escape in both places.
+    """
+
+    def test_posix_traversal_is_neutralised(self):
+        from services.evidence_service import safe_filename
+
+        assert safe_filename("../../etc/passwd") == "passwd"
+
+    def test_windows_traversal_is_neutralised(self):
+        from services.evidence_service import safe_filename
+
+        assert safe_filename(r"..\..\windows\system32\evil.dll") == "evil.dll"
+
+    def test_mixed_separators_are_neutralised(self):
+        from services.evidence_service import safe_filename
+
+        assert safe_filename(r"a/b\c.txt") == "c.txt"
+
+    def test_bare_traversal_segments_get_a_placeholder(self):
+        from services.evidence_service import safe_filename
+
+        assert safe_filename("..") == "unnamed_evidence_file"
+        assert safe_filename("") == "unnamed_evidence_file"
+
+    def test_ordinary_names_are_left_alone(self):
+        from services.evidence_service import safe_filename
+
+        # The name is quoted verbatim in the certificate as the identity
+        # of the electronic record, so legitimate characters must survive.
+        for name in (
+            "WhatsApp Chat with Ravi (1).txt",
+            "बैंक_विवरण.pdf",
+            "invoice #42 & receipt.pdf",
+        ):
+            assert safe_filename(name) == name
+
+    def test_result_is_always_a_single_component(self):
+        from pathlib import PurePosixPath, PureWindowsPath
+
+        from services.evidence_service import safe_filename
+
+        for hostile in ("../../x", "/abs/path.txt", r"C:\evil.exe", "..", "a/b/c"):
+            out = safe_filename(hostile)
+            assert PurePosixPath(out).name == out
+            assert PureWindowsPath(out).name == out
+            assert ".." not in out.split("/")

@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from xml.sax.saxutils import escape as _xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
@@ -29,6 +30,10 @@ from reportlab.platypus import (
 )
 
 from config.settings import APP_NAME, APP_VERSION, LEGAL_DISCLAIMER
+from templates.certificate_template import (
+    PART_B_INCOMPLETE_BANNER,
+    PART_B_NOT_FILLED,
+)
 
 # ──────────────────────────────────────────────
 # Colour palette
@@ -40,6 +45,22 @@ _LIGHT_GREY = colors.HexColor("#E8ECF1")
 _WHITE = colors.white
 _BLACK = colors.black
 _GREY_TEXT = colors.HexColor("#555555")
+
+# ──────────────────────────────────────────────
+# Markup escaping
+# ──────────────────────────────────────────────
+# ReportLab's Paragraph parses a mini-HTML markup, so any user-supplied
+# value containing '<', '>' or '&' is either swallowed silently or
+# breaks the parse.  A certificate that quietly drops part of a file
+# name misstates the identity of the electronic record, which is the
+# one thing s. 63(4)(c) requires it to state.  Every interpolated value
+# below therefore goes through _esc().
+def _esc(value: Any) -> str:
+    """Escape a user-supplied value for safe inclusion in a Paragraph."""
+    if value is None:
+        return ""
+    return _xml_escape(str(value))
+
 
 # ──────────────────────────────────────────────
 # Shared styles
@@ -157,8 +178,8 @@ def _kv_table(data: list, styles: dict) -> Table:
     table_data = []
     for label, value in data:
         table_data.append([
-            Paragraph(label, styles["label"]),
-            Paragraph(str(value), styles["value"]),
+            Paragraph(_esc(label), styles["label"]),
+            Paragraph(_esc(value), styles["value"]),
         ])
 
     tbl = Table(table_data, colWidths=[5.5 * cm, 11 * cm])
@@ -227,10 +248,10 @@ def generate_certificate_pdf(cert_data) -> bytes:
 
     story.append(
         Paragraph(
-            f"I, <b>{cert_data.certifier_name}</b>, "
-            f"S/o / D/o / W/o <b>{cert_data.certifier_parentage}</b>"
-            + (f", Designation: <b>{cert_data.certifier_designation}</b>" if cert_data.certifier_designation else "")
-            + f", residing at / employed at <b>{cert_data.certifier_address}</b>, "
+            f"I, <b>{_esc(cert_data.certifier_name)}</b>, "
+            f"S/o / D/o / W/o <b>{_esc(cert_data.certifier_parentage)}</b>"
+            + (f", Designation: <b>{_esc(cert_data.certifier_designation)}</b>" if cert_data.certifier_designation else "")
+            + f", residing at / employed at <b>{_esc(cert_data.certifier_address)}</b>, "
             "do hereby certify the following in respect of the electronic record "
             "produced herewith:",
             styles["body"],
@@ -354,7 +375,7 @@ def generate_certificate_pdf(cert_data) -> bytes:
         ],
         [
             Paragraph("Signature of the Declarant", styles["label"]),
-            Paragraph("Name: " + cert_data.certifier_name, styles["label"]),
+            Paragraph("Name: " + _esc(cert_data.certifier_name), styles["label"]),
         ],
     ]
     sig_tbl = Table(sig_data, colWidths=[8.5 * cm, 8.5 * cm])
@@ -374,10 +395,10 @@ def generate_certificate_pdf(cert_data) -> bytes:
     if cert_data.expert_name:
         story.append(
             Paragraph(
-                f"I, <b>{cert_data.expert_name}</b>, "
-                f"S/o / D/o <b>{cert_data.expert_parentage or '____________'}</b>"
-                + (f", Designation: <b>{cert_data.expert_designation}</b>" if cert_data.expert_designation else "")
-                + f", residing at / employed at <b>{cert_data.expert_address or '____________'}</b>, "
+                f"I, <b>{_esc(cert_data.expert_name)}</b>, "
+                f"S/o / D/o <b>{_esc(cert_data.expert_parentage) or '____________'}</b>"
+                + (f", Designation: <b>{_esc(cert_data.expert_designation)}</b>" if cert_data.expert_designation else "")
+                + f", residing at / employed at <b>{_esc(cert_data.expert_address) or '____________'}</b>, "
                 "having examined the electronic record described in Part A above, "
                 "do hereby certify the following:",
                 styles["body"],
@@ -387,7 +408,7 @@ def generate_certificate_pdf(cert_data) -> bytes:
             story.append(Spacer(1, 2 * mm))
             story.append(
                 Paragraph(
-                    f"<b>Remarks:</b> {cert_data.expert_remarks}",
+                    f"<b>Remarks:</b> {_esc(cert_data.expert_remarks)}",
                     styles["body"],
                 )
             )
@@ -399,7 +420,7 @@ def generate_certificate_pdf(cert_data) -> bytes:
             ],
             [
                 Paragraph("Signature of the Expert", styles["label"]),
-                Paragraph("Name: " + cert_data.expert_name, styles["label"]),
+                Paragraph("Name: " + _esc(cert_data.expert_name), styles["label"]),
             ],
         ]
         sig2_tbl = Table(sig2_data, colWidths=[8.5 * cm, 8.5 * cm])
@@ -410,12 +431,17 @@ def generate_certificate_pdf(cert_data) -> bytes:
         ]))
         story.append(sig2_tbl)
     else:
+        # Part A-only certificate — mark it clearly rather than let it
+        # pass as complete. This flags; it does not block generation.
         story.append(
             Paragraph(
-                "<i>(Part B has not been filled. To be completed by a qualified expert "
-                "if required by the court.)</i>",
+                f'<b><font color="#B00020">{PART_B_INCOMPLETE_BANNER}</font></b>',
                 styles["body"],
             )
+        )
+        story.append(Spacer(1, 2 * mm))
+        story.append(
+            Paragraph(f"<i>{PART_B_NOT_FILLED}</i>", styles["body"])
         )
 
     # Disclaimer
@@ -502,7 +528,8 @@ def generate_certificate_text(cert_data) -> str:
         if cert_data.expert_remarks:
             lines.append(f"Remarks: {cert_data.expert_remarks}")
     else:
-        lines.append("(Part B has not been filled.)")
+        lines.append(f"** {PART_B_INCOMPLETE_BANNER} **")
+        lines.append(PART_B_NOT_FILLED)
     lines.append("")
     lines.append("=" * 70)
     lines.append(f"Disclaimer: {LEGAL_DISCLAIMER}")
@@ -589,9 +616,9 @@ def generate_hash_report_pdf(
             Paragraph("<b>Algorithm</b>", styles["body"]),
             Paragraph("<b>Hash Value (Hex Digest)</b>", styles["body"]),
         ],
-        [Paragraph("SHA-256", styles["body"]), Paragraph(f"<font size=8>{sha256_hash}</font>", styles["value"])],
-        [Paragraph("SHA-1", styles["body"]), Paragraph(f"<font size=9>{sha1_hash}</font>", styles["value"])],
-        [Paragraph("MD5", styles["body"]), Paragraph(f"<font size=9>{md5_hash}</font>", styles["value"])],
+        [Paragraph("SHA-256", styles["body"]), Paragraph(f"<font size=8>{_esc(sha256_hash)}</font>", styles["value"])],
+        [Paragraph("SHA-1", styles["body"]), Paragraph(f"<font size=9>{_esc(sha1_hash)}</font>", styles["value"])],
+        [Paragraph("MD5", styles["body"]), Paragraph(f"<font size=9>{_esc(md5_hash)}</font>", styles["value"])],
     ]
 
     hash_tbl = Table(hash_table_data, colWidths=[3.5 * cm, 13 * cm])
@@ -729,12 +756,12 @@ def generate_coc_report_pdf(
     for ev in coc_events:
         ts = ev.timestamp.strftime("%Y-%m-%d %H:%M") if ev.timestamp else ""
         coc_data.append([
-            Paragraph(f"<font size=7>{ts}</font>", styles["body"]),
-            Paragraph(f"<font size=7>{ev.event_type}</font>", styles["body"]),
-            Paragraph(f"<font size=7>{ev.person_handling or ''}</font>", styles["body"]),
-            Paragraph(f"<font size=7>{ev.from_person or ''}</font>", styles["body"]),
-            Paragraph(f"<font size=7>{ev.to_person or ''}</font>", styles["body"]),
-            Paragraph(f"<font size=7>{ev.storage_location or ''}</font>", styles["body"]),
+            Paragraph(f"<font size=7>{_esc(ts)}</font>", styles["body"]),
+            Paragraph(f"<font size=7>{_esc(ev.event_type)}</font>", styles["body"]),
+            Paragraph(f"<font size=7>{_esc(ev.person_handling or '')}</font>", styles["body"]),
+            Paragraph(f"<font size=7>{_esc(ev.from_person or '')}</font>", styles["body"]),
+            Paragraph(f"<font size=7>{_esc(ev.to_person or '')}</font>", styles["body"]),
+            Paragraph(f"<font size=7>{_esc(ev.storage_location or '')}</font>", styles["body"]),
         ])
 
     coc_tbl = Table(coc_data, colWidths=[2.8*cm, 2.5*cm, 2.8*cm, 2.8*cm, 2.8*cm, 2.8*cm])
@@ -760,7 +787,7 @@ def generate_coc_report_pdf(
         story.append(Paragraph("Additional Remarks", styles["heading"]))
         for e in notes_events:
             ts = e.timestamp.strftime("%Y-%m-%d %H:%M")
-            story.append(Paragraph(f"<b>{ts} ({e.event_type}):</b> {e.remarks}", styles["body"]))
+            story.append(Paragraph(f"<b>{_esc(ts)} ({_esc(e.event_type)}):</b> {_esc(e.remarks)}", styles["body"]))
             story.append(Spacer(1, 2 * mm))
 
     # Timestamp & Footer

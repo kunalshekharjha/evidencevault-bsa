@@ -16,18 +16,26 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from config.settings import (
+    AI_SUGGESTION_LABEL,
     DRAFT_STATUS_APPROVED,
     DRAFT_STATUS_DRAFT,
     DRAFT_STATUS_FINALIZED,
     DRAFT_STATUS_REVIEWED,
     LEGAL_DISCLAIMER,
 )
-from database.models import CopilotDraft, EvidenceRecord
+from database.models import CertificateRecord, CopilotDraft, EvidenceRecord
+from services.ai_assist import (
+    ai_available,
+    availability_reason,
+    enhance_part_b_draft,
+)
 from services.compliance_copilot import (
+    all_authorities,
     approve_draft,
     check_compliance_gaps,
     generate_part_b_draft,
     get_drafts_for_evidence,
+    log_ai_assist_event,
     save_draft,
     sanitize_evidence_metadata,
     transition_draft,
@@ -84,6 +92,78 @@ def _select_evidence(session: Session) -> EvidenceRecord | None:
         key="copilot_evidence_select",
     )
     return options[selected]
+
+
+def _render_ai_label() -> None:
+    """
+    Render the standing label applied to every copilot output.
+
+    Findings are suggestions for a qualified professional to verify —
+    they are never presented as findings of fact.
+    """
+    st.markdown(
+        f'<div style="padding:0.85rem 1rem;margin:0.75rem 0;'
+        f'border-left:4px solid var(--warning);border-radius:0 8px 8px 0;'
+        f'background:rgba(251,191,36,0.08);">'
+        f'<strong style="color:var(--warning);">⚠️ AI-ASSISTED SUGGESTION</strong>'
+        f'<br/><span style="font-size:0.85rem;color:var(--text-secondary);">'
+        f'{AI_SUGGESTION_LABEL}</span>'
+        f'<br/><span style="font-size:0.78rem;color:var(--text-muted);">'
+        f'{LEGAL_DISCLAIMER}</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _render_ai_status() -> None:
+    """
+    Show whether the optional AI step is active, and what it may send.
+
+    The core workflow never needs connectivity; this panel exists so the
+    user can see at a glance whether anything will leave the machine.
+    """
+    if ai_available():
+        st.markdown(
+            '<div class="info-box">'
+            "🌐 <b>AI assist: ENABLED.</b> The deterministic draft will be "
+            "rewritten into fluent prose. Only redacted structural data and "
+            "public legal text are transmitted — never the file, the file "
+            "name, hashes, party names or case identifiers. Every call is "
+            "recorded in the transmission log and the chain of custody."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            '<div class="info-box">'
+            f"🔌 <b>AI assist: OFF — fully offline.</b> {availability_reason()}"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+
+def _render_authorities_reference() -> None:
+    """Show the full corpus this tool reasons from, so it can be checked."""
+    with st.expander("📚 Authorities relied on by this tool", expanded=False):
+        st.caption(
+            "This tool reasons from the static corpus below. Passages are "
+            "paraphrases or statements of holding, not verbatim quotations — "
+            "always check the primary source."
+        )
+        for authority in all_authorities():
+            st.markdown(
+                f"**{authority.short_cite}**  \n"
+                f"<span style='font-size:0.8rem;color:var(--text-muted);'>"
+                f"{authority.citation}</span>",
+                unsafe_allow_html=True,
+            )
+            for passage in authority.passages:
+                st.markdown(
+                    f"<div style='font-size:0.85rem;color:var(--text-secondary);"
+                    f"margin:0.2rem 0 0.2rem 1rem;'>• {passage}</div>",
+                    unsafe_allow_html=True,
+                )
+            st.markdown("---")
 
 
 def _render_evidence_card(evidence: EvidenceRecord) -> None:
@@ -154,17 +234,29 @@ def render_copilot_page(session: Session) -> None:
         st.markdown(
             """
             <div class="info-box">
-                Analyse the evidence metadata against Section 63 BSA
-                requirements and Pune Bar Association (2026) guidelines.
+                Analyse the evidence metadata against the requirements of
+                Section 63 of the Bharatiya Sakshya Adhiniyam 2023 and the
+                Schedule. Every finding below cites the authority it rests on.
             </div>
             """,
             unsafe_allow_html=True,
         )
 
+        # ── AI output labelling (never present findings as fact) ──
+        _render_ai_label()
+
         if st.button("🔍  Run Compliance Check", type="primary", key="run_gap_check"):
             with st.spinner("Analysing compliance gaps..."):
                 metadata = sanitize_evidence_metadata(evidence)
-                report = check_compliance_gaps(metadata)
+                # Pass the certificate, if one exists, so the Part B
+                # dual-signature rule can run against it.
+                certificate = (
+                    session.query(CertificateRecord)
+                    .filter_by(evidence_id=evidence.id)
+                    .order_by(CertificateRecord.generated_at.desc())
+                    .first()
+                )
+                report = check_compliance_gaps(metadata, certificate=certificate)
 
             # ── Overall Status ──
             status_color = {
@@ -186,7 +278,7 @@ def render_copilot_page(session: Session) -> None:
                 f'{status_icon.get(report.overall_status, "❓")}</span> '
                 f'<strong style="font-size:1.1rem;">'
                 f'Overall Status: {report.overall_status.upper()}</strong>'
-                f'<br/><span style="font-size:0.85rem;color:#8B95A5;">'
+                f'<br/><span style="font-size:0.85rem;color:#A3AEBE;">'
                 f'Critical: {report.critical_count} | '
                 f'Warnings: {report.warning_count} | '
                 f'Info: {report.info_count}</span>'
@@ -194,12 +286,12 @@ def render_copilot_page(session: Session) -> None:
                 unsafe_allow_html=True,
             )
 
-            # ── Gap Items ──
+            # ── Gap Items — each grounded in a cited authority ──
             if report.items:
-                for item in report.items:
+                for idx, item in enumerate(report.items):
                     colour = _SEVERITY_COLOURS.get(item.severity, "#888")
                     st.markdown(
-                        f'<div style="padding:0.75rem 1rem;margin:0.5rem 0;'
+                        f'<div style="padding:0.75rem 1rem;margin:0.5rem 0 0 0;'
                         f'border-left:4px solid {colour};'
                         f'border-radius:0 8px 8px 0;'
                         f'background:rgba(255,255,255,0.03);">'
@@ -207,15 +299,40 @@ def render_copilot_page(session: Session) -> None:
                         f'text-transform:uppercase;font-size:0.75rem;">'
                         f'{item.severity}</span> '
                         f'<strong>{item.field}</strong><br/>'
-                        f'<span style="color:#8B95A5;font-size:0.85rem;">'
+                        f'<span style="color:var(--text-secondary);font-size:0.85rem;">'
                         f'{item.description}</span><br/>'
-                        f'<span style="color:#5A6577;font-size:0.75rem;">'
-                        f'📖 {item.statutory_ref}</span>'
+                        f'<span style="color:var(--text-muted);font-size:0.78rem;">'
+                        f'📖 {item.authority_citation}</span>'
                         f'</div>',
+                        unsafe_allow_html=True,
+                    )
+
+                    # Grounding passages — untruncated, from the corpus
+                    with st.expander(
+                        f"Why this matters — {item.statutory_ref}",
+                        expanded=False,
+                    ):
+                        for passage in item.grounding_passages:
+                            st.markdown(
+                                f"<div style='font-size:0.87rem;"
+                                f"color:var(--text-secondary);margin:0.3rem 0;'>"
+                                f"• {passage}</div>",
+                                unsafe_allow_html=True,
+                            )
+                        st.caption(f"Authority: {item.authority_citation}")
+
+                # ── Distinct authorities behind this report ──
+                st.markdown("#### Authorities relied on in this report")
+                for i, citation in enumerate(report.authorities_relied_on, 1):
+                    st.markdown(
+                        f"<div style='font-size:0.82rem;color:var(--text-muted);'>"
+                        f"{i}. {citation}</div>",
                         unsafe_allow_html=True,
                     )
             else:
                 st.success("No compliance gaps found. All required fields are documented.")
+
+            _render_authorities_reference()
 
             # Store report in session state for the draft generator
             st.session_state["copilot_gap_report"] = report
@@ -236,6 +353,10 @@ def render_copilot_page(session: Session) -> None:
             unsafe_allow_html=True,
         )
 
+        # Connectivity status is shown regardless of workflow state, so
+        # it is always clear whether anything can leave the machine.
+        _render_ai_status()
+
         # Check if gap analysis was run
         metadata = st.session_state.get("copilot_metadata")
         gap_report = st.session_state.get("copilot_gap_report")
@@ -251,6 +372,14 @@ def render_copilot_page(session: Session) -> None:
                 unsafe_allow_html=True,
             )
         else:
+            _render_ai_label()
+
+            generated_by = st.text_input(
+                "Generated by (recorded in the chain of custody)",
+                placeholder="e.g. Adv. Priya Mehta",
+                key="copilot_generated_by",
+            )
+
             user_narrative = st.text_area(
                 "Expert Narrative (optional)",
                 placeholder=(
@@ -273,6 +402,34 @@ def render_copilot_page(session: Session) -> None:
                         user_narrative=user_narrative,
                     )
 
+                    # Optional generative step. Falls back silently.
+                    assist = enhance_part_b_draft(
+                        metadata=metadata,
+                        gap_report=gap_report,
+                        deterministic_draft=draft_text,
+                        evidence_id=evidence.id,
+                        user_narrative=user_narrative,
+                    )
+                    draft_text = assist.narrative
+
+                if assist.used_ai:
+                    st.info(
+                        "✨ Draft rewritten by the AI assist. "
+                        f"{len(assist.additional_findings)} additional "
+                        "concern(s) raised — all require expert verification."
+                    )
+                    if assist.transmission:
+                        with st.expander(
+                            "🔐 Exactly what was transmitted", expanded=False
+                        ):
+                            st.caption(assist.transmission.summary())
+                            st.json(assist.transmission.payload)
+                else:
+                    st.caption(
+                        f"Deterministic offline draft used "
+                        f"({assist.failure_reason})."
+                    )
+
                 st.markdown("### 📄 Generated Draft")
                 st.text(draft_text)
 
@@ -285,12 +442,19 @@ def render_copilot_page(session: Session) -> None:
                         session=session,
                         gap_report=gap_report,
                         user_narrative=user_narrative,
+                        generated_by=generated_by.strip() or None,
+                    )
+                    log_ai_assist_event(
+                        session=session,
+                        evidence_id=evidence.id,
+                        result=assist,
+                        person_handling=generated_by.strip() or None,
                     )
                     session.commit()
                     st.success(
                         f"Draft saved with ID: **{draft_record.id[:8]}...** "
-                        f"(Status: DRAFT). Go to the Draft Manager tab to "
-                        f"review and approve."
+                        f"(Status: DRAFT). Logged to the chain of custody. "
+                        f"Go to the Draft Manager tab to review and approve."
                     )
                 except Exception as exc:
                     session.rollback()
@@ -339,7 +503,7 @@ def render_copilot_page(session: Session) -> None:
                     f'padding:2px 8px;border-radius:4px;font-size:0.7rem;'
                     f'text-transform:uppercase;margin-left:6px;">'
                     f'{draft.status}</span>'
-                    f'<span style="float:right;color:#5A6577;font-size:0.8rem;">'
+                    f'<span style="float:right;color:#98A3B4;font-size:0.8rem;">'
                     f'{created}</span>'
                     f'</div>',
                     unsafe_allow_html=True,
@@ -365,9 +529,23 @@ def render_copilot_page(session: Session) -> None:
 
                     if draft.reviewed_by:
                         st.caption(f"Reviewed by: {draft.reviewed_by}")
-                    if draft.approved_at:
+                    if draft.approved_by or draft.approved_at:
+                        when = (
+                            draft.approved_at.strftime("%d %b %Y, %H:%M")
+                            if draft.approved_at else "—"
+                        )
                         st.caption(
-                            f"Approved: {draft.approved_at.strftime('%d %b %Y, %H:%M')}"
+                            f"Approved by: {draft.approved_by or 'unnamed'} "
+                            f"({when})"
+                        )
+                    if draft.finalized_by or draft.finalized_at:
+                        when = (
+                            draft.finalized_at.strftime("%d %b %Y, %H:%M")
+                            if draft.finalized_at else "—"
+                        )
+                        st.caption(
+                            f"Finalized by: {draft.finalized_by or 'unnamed'} "
+                            f"({when})"
                         )
 
                     st.markdown("---")
@@ -436,8 +614,12 @@ def render_copilot_page(session: Session) -> None:
                                         session.rollback()
                                         st.error(f"Error: {exc}")
                         with col_b:
+                            st.caption(
+                                "Rejecting records the decision, and who made "
+                                "it, in the chain of custody."
+                            )
                             if st.button(
-                                "↩️ Send Back to Draft",
+                                "↩️ Reject / Send Back to Draft",
                                 key=f"sendback_{draft.id}",
                             ):
                                 try:
@@ -445,35 +627,54 @@ def render_copilot_page(session: Session) -> None:
                                         draft.id,
                                         DRAFT_STATUS_DRAFT,
                                         session,
+                                        reviewed_by=approver.strip() or None,
                                     )
                                     session.commit()
-                                    st.info("Draft sent back for editing.")
+                                    st.info(
+                                        "Suggestion rejected and sent back "
+                                        "for editing. Logged to the chain "
+                                        "of custody."
+                                    )
                                     st.rerun()
                                 except Exception as exc:
                                     session.rollback()
                                     st.error(f"Error: {exc}")
 
                     elif draft.status == DRAFT_STATUS_APPROVED:
+                        st.caption(
+                            "Finalizing locks the draft permanently. The "
+                            "name entered here is recorded against that "
+                            "decision in the chain of custody."
+                        )
+                        finalizer = st.text_input(
+                            "Finalized by",
+                            key=f"finalizer_{draft.id}",
+                        )
                         if st.button(
                             "🔒 Finalize Draft",
                             key=f"finalize_{draft.id}",
                             type="primary",
                         ):
-                            try:
-                                transition_draft(
-                                    draft.id,
-                                    DRAFT_STATUS_FINALIZED,
-                                    session,
-                                )
-                                session.commit()
-                                st.success(
-                                    "Draft FINALIZED. It can now be attached "
-                                    "to a Section 63 certificate."
-                                )
-                                st.rerun()
-                            except Exception as exc:
-                                session.rollback()
-                                st.error(f"Error: {exc}")
+                            if not finalizer.strip():
+                                st.error("Finalizer name is required.")
+                            else:
+                                try:
+                                    transition_draft(
+                                        draft.id,
+                                        DRAFT_STATUS_FINALIZED,
+                                        session,
+                                        reviewed_by=finalizer.strip(),
+                                    )
+                                    session.commit()
+                                    st.success(
+                                        "Draft FINALIZED. It can now be "
+                                        "attached to a Section 63 "
+                                        "certificate."
+                                    )
+                                    st.rerun()
+                                except Exception as exc:
+                                    session.rollback()
+                                    st.error(f"Error: {exc}")
 
                     elif draft.status == DRAFT_STATUS_FINALIZED:
                         st.markdown(

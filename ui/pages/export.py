@@ -11,7 +11,12 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from database.models import EvidenceRecord
-from services.export_service import export_evidence_bundle, export_register_csv
+from services.export_service import (
+    ExportBlockedError,
+    check_export_readiness,
+    export_evidence_bundle,
+    export_register_csv,
+)
 from services.pdf_service import generate_hash_report_pdf
 from services.evidence_service import get_evidence_metadata
 
@@ -61,7 +66,8 @@ def render_export_page(session: Session) -> None:
                 <li>Hash Report PDF</li>
                 <li>Metadata JSON</li>
                 <li>Chain of Custody Report PDF (if events exist)</li>
-                <li>Section 63 Certificate PDF (if generated)</li>
+                <li>Section 63 Certificate PDF</li>
+                <li>Finalized Part B expert narrative (TXT)</li>
                 <li>Manifest File</li>
             </ol>
         </div>
@@ -87,10 +93,65 @@ def render_export_page(session: Session) -> None:
     if selected_ids:
         st.markdown(f"**{len(selected_ids)}** item(s) selected")
 
-        if st.button("🗜️  Generate ZIP Bundle", type="primary"):
+        # ── Readiness gate: a bundle is a court-facing artifact ──
+        blocked = check_export_readiness(selected_ids, session)
+
+        override = False
+
+        if blocked:
+            label_by_id = {v: k for k, v in options.items()}
+            rows = []
+            for eid, reasons in blocked.items():
+                name = label_by_id.get(eid, eid[:8])
+                bullets = "".join(f"<li>{r}</li>" for r in reasons)
+                rows.append(f"<b>{name}</b><ul>{bullets}</ul>")
+            st.markdown(
+                '<div class="warning-box">'
+                "🔒 <b>Package not finalized.</b><br/>"
+                "A bundle is a court-facing artifact, so by default it is "
+                "built only once a human expert has finalized the package:"
+                f"{''.join(rows)}"
+                "</div>",
+                unsafe_allow_html=True,
+            )
+
+            # Whether a s. 63(4) certificate is needed at all is
+            # fact-dependent — primary electronic evidence under ss. 57
+            # and 61 requires none, and whether Part B is called for
+            # depends on the matter. The gate is therefore a default the
+            # user can knowingly override, not a rule about the law.
+            override = st.checkbox(
+                "Export anyway — I have considered whether a Section 63 "
+                "certificate and a Part B narrative are required for this "
+                "evidence, and I take responsibility for the bundle.",
+                key="export_override",
+            )
+            if override:
+                st.markdown(
+                    '<div class="warning-box">'
+                    "⚠️ <b>Overriding the readiness gate.</b> The bundle "
+                    "will be built without a finalized package. Anything "
+                    "missing stays missing — check the MANIFEST before "
+                    "the bundle is filed or served."
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+
+        ready_count = len(selected_ids) - len(blocked)
+        st.caption(f"{ready_count} of {len(selected_ids)} item(s) ready to export.")
+
+        if st.button(
+            "🗜️  Generate ZIP Bundle",
+            type="primary",
+            disabled=bool(blocked) and not override,
+        ):
             with st.spinner("Building export bundle…"):
                 try:
-                    zip_bytes = export_evidence_bundle(selected_ids, session)
+                    zip_bytes = export_evidence_bundle(
+                        selected_ids,
+                        session,
+                        require_finalized=not override,
+                    )
                     st.download_button(
                         label="📥  Download ZIP Bundle",
                         data=zip_bytes,
@@ -101,6 +162,8 @@ def render_export_page(session: Session) -> None:
                     st.success(
                         f"✅ Bundle ready! {len(selected_ids)} item(s) packaged."
                     )
+                except ExportBlockedError as exc:
+                    st.error(f"🔒 {exc}")
                 except Exception as exc:
                     st.error(f"❌ Export failed: {exc}")
 

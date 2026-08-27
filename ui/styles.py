@@ -28,8 +28,8 @@ _CSS = """
     --gold-dim: #B8912F;
     --gold-glow: rgba(212, 168, 67, 0.15);
     --text-primary: #E8ECF1;
-    --text-secondary: #8B95A5;
-    --text-muted: #5A6577;
+    --text-secondary: #A3AEBE;
+    --text-muted: #98A3B4;
     --success: #34D399;
     --danger: #F87171;
     --warning: #FBBF24;

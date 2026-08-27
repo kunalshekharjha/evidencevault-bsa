@@ -10,7 +10,7 @@ where scripts re-run on every interaction.
 from contextlib import contextmanager
 from typing import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from config.settings import DATABASE_URL
@@ -63,8 +63,45 @@ def get_session() -> Generator[Session, None, None]:
         session.close()
 
 
+def _add_missing_columns() -> None:
+    """
+    Add columns that exist on the models but not yet in the database.
+
+    ``create_all`` only creates missing tables, so a database written by
+    an earlier version keeps its old column set. These drafts carry the
+    audit trail for who reviewed, approved and finalized a narrative, so
+    an existing install must pick the new columns up rather than fail on
+    first read.
+    """
+    from database.models import Base
+
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue  # create_all just made it, with every column
+            present = {col["name"] for col in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in present:
+                    continue
+                if not column.nullable and column.server_default is None:
+                    # SQLite cannot add a NOT NULL column without a
+                    # default. Leave it to a real migration rather than
+                    # crash the app on startup.
+                    continue
+                col_type = column.type.compile(dialect=engine.dialect)
+                connection.execute(
+                    text(
+                        f'ALTER TABLE "{table.name}" '
+                        f'ADD COLUMN "{column.name}" {col_type}'
+                    )
+                )
+
+
 def init_db() -> None:
-    """Create all tables that don't yet exist."""
+    """Create all tables that don't yet exist, and backfill new columns."""
     # Explicit imports ensure every model is registered with Base.metadata.
     from database.models import (  # noqa: F401
         Base,
@@ -76,3 +113,4 @@ def init_db() -> None:
     )
 
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()

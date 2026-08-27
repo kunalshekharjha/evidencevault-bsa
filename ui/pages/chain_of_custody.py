@@ -134,17 +134,17 @@ def render_coc_page(session: Session) -> None:
                 # Build detail lines using spans (Streamlit strips <div> and <b> in nested contexts)
                 detail_html = ""
                 if event.person_handling:
-                    detail_html += f'<span style="color:#8B95A5;font-size:0.82rem;"><strong style="color:#E8ECF1;">Person Handling:</strong> {event.person_handling}</span><br>'
+                    detail_html += f'<span style="color:#A3AEBE;font-size:0.82rem;"><strong style="color:#E8ECF1;">Person Handling:</strong> {event.person_handling}</span><br>'
                 if event.from_person:
-                    detail_html += f'<span style="color:#8B95A5;font-size:0.82rem;"><strong style="color:#E8ECF1;">From:</strong> {event.from_person}</span><br>'
+                    detail_html += f'<span style="color:#A3AEBE;font-size:0.82rem;"><strong style="color:#E8ECF1;">From:</strong> {event.from_person}</span><br>'
                 if event.to_person:
-                    detail_html += f'<span style="color:#8B95A5;font-size:0.82rem;"><strong style="color:#E8ECF1;">To:</strong> {event.to_person}</span><br>'
+                    detail_html += f'<span style="color:#A3AEBE;font-size:0.82rem;"><strong style="color:#E8ECF1;">To:</strong> {event.to_person}</span><br>'
                 if event.storage_location:
-                    detail_html += f'<span style="color:#8B95A5;font-size:0.82rem;"><strong style="color:#E8ECF1;">Storage:</strong> {event.storage_location}</span><br>'
+                    detail_html += f'<span style="color:#A3AEBE;font-size:0.82rem;"><strong style="color:#E8ECF1;">Storage:</strong> {event.storage_location}</span><br>'
                 if event.remarks:
-                    detail_html += f'<span style="color:#5A6577;font-size:0.82rem;font-style:italic;">Remarks: {event.remarks}</span>'
+                    detail_html += f'<span style="color:#98A3B4;font-size:0.82rem;font-style:italic;">Remarks: {event.remarks}</span>'
                 if not detail_html:
-                    detail_html = '<span style="color:#5A6577;font-size:0.8rem;font-style:italic;">No details recorded</span>'
+                    detail_html = '<span style="color:#98A3B4;font-size:0.8rem;font-style:italic;">No details recorded</span>'
 
                 st.markdown(
                     f'<div class="coc-timeline-item fade-in-up {connector_class}">'

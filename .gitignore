@@ -40,3 +40,12 @@ desktop.ini
 
 # Logs
 *.log
+
+# AI egress audit log (contains no evidence data, but is machine-local)
+data/ai_transmission_log.jsonl
+
+# Secrets — never commit an API key
+.env
+.env.*
+!.env.example
+*.key

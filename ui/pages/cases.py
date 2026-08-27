@@ -20,7 +20,47 @@ from services.case_service import (
     search_cases,
     update_case,
 )
+from services.demo_service import demo_is_loaded, load_demo_case
 from config.settings import MATTER_TYPES
+
+
+def _render_demo_loader(session: Session) -> None:
+    """
+    One-click loader for the deterministic demo case.
+
+    Loading is idempotent — pressing it again rebuilds the same records
+    with the same hashes, so a walkthrough always starts from the same
+    state.
+    """
+    loaded = demo_is_loaded(session)
+
+    col_text, col_btn = st.columns([3, 1])
+    with col_text:
+        st.markdown(
+            '<div class="info-box">'
+            "🎬 <b>Demo case</b> — a synthetic WhatsApp-export matter with "
+            "deliberately incomplete device particulars. Loading it produces "
+            "<b>1 critical, 4 warning and 3 informational</b> findings in the "
+            "Compliance Copilot, identically every time. All parties are "
+            "fictional."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    with col_btn:
+        label = "🔄  Reload Demo Case" if loaded else "🎬  Load Demo Case"
+        if st.button(label, key="load_demo_case", type="secondary"):
+            try:
+                info = load_demo_case(session)
+                session.commit()
+                st.success(
+                    f"Demo loaded: **{info['case_number']}** — "
+                    f"{info['evidence_number']}. Open the Compliance Copilot "
+                    f"to run the gap analysis."
+                )
+                st.rerun()
+            except Exception as exc:
+                session.rollback()
+                st.error(f"Could not load demo case: {exc}")
 
 
 def render_cases_page(session: Session) -> None:
@@ -39,6 +79,9 @@ def render_cases_page(session: Session) -> None:
         """,
         unsafe_allow_html=True,
     )
+
+    # ── One-click demo case ──
+    _render_demo_loader(session)
 
     # ── Tabs ──
     tab_list, tab_create = st.tabs(["📋 Case Register", "➕ Create Case"])

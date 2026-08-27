@@ -68,9 +68,18 @@ PART_B_PREAMBLE = (
 )
 
 PART_B_NOT_FILLED = (
-    "Part B has not been filled. To be completed by a qualified "
-    "expert if required by the court."
+    "PART B IS UNSIGNED — THIS CERTIFICATE IS INCOMPLETE UNDER "
+    "SECTION 63(4)(c) BSA 2023. That provision requires the certificate "
+    "to be signed by a person in charge of the computer or communication "
+    "device or the management of the relevant activities (whichever is "
+    "appropriate) AND an expert. A Part A-only certificate follows the "
+    "repealed Section 65B(4) single-signatory pattern and is liable to "
+    "be held defective. Part B must be completed and signed by a "
+    "qualified expert before this certificate is relied upon."
 )
+
+# Shown wherever a Part A-only certificate is surfaced or exported.
+PART_B_INCOMPLETE_BANNER = "INCOMPLETE — PART B UNSIGNED (s. 63(4)(c) BSA)"
 
 # ──────────────────────────────────────────────
 # Device Types

@@ -344,14 +344,17 @@ class TestDraftLifecycle:
         draft.status = status
         draft.edited_text = None
         draft.reviewed_by = None
+        draft.approved_by = None
+        draft.finalized_by = None
         draft.approved_at = None
+        draft.finalized_at = None
         return draft
 
     def test_valid_transition_draft_to_reviewed(self):
         """draft → reviewed should succeed."""
         draft = self._make_draft(DRAFT_STATUS_DRAFT)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         result = transition_draft(
             "draft-test-id", DRAFT_STATUS_REVIEWED, session, "Adv. Rao"
@@ -363,7 +366,7 @@ class TestDraftLifecycle:
         """reviewed → approved should succeed and set timestamp."""
         draft = self._make_draft(DRAFT_STATUS_REVIEWED)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         result = transition_draft(
             "draft-test-id", DRAFT_STATUS_APPROVED, session, "Adv. Mehta"
@@ -375,7 +378,7 @@ class TestDraftLifecycle:
         """draft → approved (skipping reviewed) should fail."""
         draft = self._make_draft(DRAFT_STATUS_DRAFT)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         with pytest.raises(ValueError, match="Invalid transition"):
             transition_draft(
@@ -386,7 +389,7 @@ class TestDraftLifecycle:
         """finalized is terminal — no further transitions."""
         draft = self._make_draft(DRAFT_STATUS_FINALIZED)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         with pytest.raises(ValueError, match="Invalid transition"):
             transition_draft(
@@ -396,7 +399,7 @@ class TestDraftLifecycle:
     def test_draft_not_found(self):
         """Transitioning a non-existent draft should fail."""
         session = MagicMock()
-        session.query.return_value.get.return_value = None
+        session.get.return_value = None
 
         with pytest.raises(ValueError, match="not found"):
             transition_draft("nonexistent", DRAFT_STATUS_REVIEWED, session)
@@ -405,7 +408,7 @@ class TestDraftLifecycle:
         """Cannot edit a finalized draft."""
         draft = self._make_draft(DRAFT_STATUS_FINALIZED)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         with pytest.raises(ValueError, match="Cannot edit a finalized"):
             update_draft_text("draft-test-id", "new text", session)
@@ -414,7 +417,7 @@ class TestDraftLifecycle:
         """Editing a non-finalized draft should work."""
         draft = self._make_draft(DRAFT_STATUS_DRAFT)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         result = update_draft_text("draft-test-id", "edited text", session)
         assert result.edited_text == "edited text"
@@ -423,7 +426,7 @@ class TestDraftLifecycle:
         """reviewed → draft (send-back) should succeed."""
         draft = self._make_draft(DRAFT_STATUS_REVIEWED)
         session = MagicMock()
-        session.query.return_value.get.return_value = draft
+        session.get.return_value = draft
 
         result = transition_draft(
             "draft-test-id", DRAFT_STATUS_DRAFT, session
@@ -436,13 +439,13 @@ class TestDraftLifecycle:
 # ══════════════════════════════════════════════
 
 class TestKnowledgeBase:
-    """Verify the mock statutory knowledge base."""
+    """Verify the statutory knowledge base and its citations."""
 
     def test_direct_key_match(self):
         """Direct key lookup should return relevant passages."""
         results = query_knowledge_base("section_63_certificate")
         assert len(results) > 0
-        assert any("Section 63" in r for r in results)
+        assert any("s. 63" in r for r in results)
 
     def test_keyword_search(self):
         """Keyword search should find related entries."""
@@ -450,22 +453,183 @@ class TestKnowledgeBase:
         assert len(results) > 0
         assert any("hash" in r.lower() for r in results)
 
-    def test_pune_bar_guidelines(self):
-        """Pune Bar Association guidelines should be queryable."""
-        results = query_knowledge_base("pune_bar_2026")
-        assert len(results) > 0
-        assert any("Pune Bar" in r for r in results)
-
     def test_unknown_topic_fallback(self):
         """Unknown topics should return fallback text."""
         results = query_knowledge_base("completely_unknown_xyz_topic")
         assert len(results) > 0
-        assert any("Section 63" in r for r in results)
+        assert any("s. 63" in r for r in results)
 
     def test_device_identification_guidance(self):
         """Device identification query should return guidance."""
         results = query_knowledge_base("device_identification")
         assert len(results) > 0
+
+    def test_no_fabricated_practice_direction(self):
+        """
+        The invented 'Practice Direction 2026/ED-xx' references must not
+        reappear anywhere in the corpus.
+        """
+        from services.compliance_copilot import all_authorities
+
+        for authority in all_authorities():
+            blob = authority.citation + " " + " ".join(authority.passages)
+            assert "Practice Direction" not in blob
+            assert "2026/ED-" not in blob
+
+    def test_no_repealed_65b_wording_in_bsa_passages(self):
+        """
+        's. 65B(4) Indian Evidence Act 1872' required a certificate signed
+        by a person in a 'responsible official position'. That provision is
+        repealed. The phrase must never be presented as a BSA requirement.
+        """
+        from services.compliance_copilot import all_authorities
+
+        for authority in all_authorities():
+            blob = (authority.citation + " " + " ".join(authority.passages))
+            assert "responsible official position" not in blob.lower(), (
+                f"Repealed s.65B(4) wording leaked into {authority.key}"
+            )
+
+    def test_65b_may_only_appear_as_an_explicit_contrast(self):
+        """
+        The repealed provision may be named, but only to mark the contrast
+        — never as a statement of what the BSA itself requires.
+        """
+        from services.compliance_copilot import all_authorities
+
+        for authority in all_authorities():
+            for passage in authority.passages:
+                if "65B" in passage or "1872" in passage:
+                    assert "repealed" in passage.lower(), (
+                        f"{authority.key} mentions the old Evidence Act "
+                        f"without marking it repealed: {passage[:80]}"
+                    )
+
+    def test_correct_bsa_signatory_wording(self):
+        """s.63(4)(c) names the person in charge, not an 'official position'."""
+        from services.compliance_copilot import get_authority
+
+        blob = " ".join(get_authority("section_63_certificate").passages)
+        assert "person in charge of the computer or communication device" in blob
+        assert "management of the relevant activities" in blob
+        assert "whichever is appropriate" in blob
+
+    def test_dual_signature_requirement_encoded(self):
+        """
+        The BSA requires two signatories — the person in charge AND an
+        expert. This is the key departure from s.65B(4).
+        """
+        from services.compliance_copilot import get_authority
+
+        blob = " ".join(get_authority("section_63_certificate").passages)
+        assert "DUAL SIGNATURE" in blob
+        assert "expert" in blob.lower()
+        assert "Part A" in blob and "Part B" in blob
+
+    def test_part_b_rule_flags_a_part_a_only_certificate(self):
+        """A certificate with no expert is CRITICAL, grounded in s.63(4)(c)."""
+        class _Cert:
+            expert_name = None
+
+        report = check_compliance_gaps({"id": "x"}, certificate=_Cert())
+        item = next(
+            i for i in report.items if i.field == "part_b_expert_signature"
+        )
+        assert item.severity == "critical"
+        assert "63(4)(c)" in item.description
+        assert "65B(4)" in item.description
+        assert "DUAL SIGNATURE" in " ".join(item.grounding_passages)
+
+    def test_part_b_rule_silent_when_expert_signed(self):
+        class _Cert:
+            expert_name = "Dr. E. Expert"
+
+        report = check_compliance_gaps({"id": "x"}, certificate=_Cert())
+        assert not any(
+            i.field == "part_b_expert_signature" for i in report.items
+        )
+
+    def test_part_b_rule_does_not_fire_without_a_certificate(self):
+        """
+        No certificate means nothing to be defective — primary evidence
+        under ss. 57/61 needs no s. 63(4) certificate at all.
+        """
+        report = check_compliance_gaps({"id": "x"})
+        assert not any(
+            i.field == "part_b_expert_signature" for i in report.items
+        )
+
+    def test_part_b_rule_does_not_block(self):
+        """The rule flags. It must never raise or prevent anything."""
+        class _Cert:
+            expert_name = ""
+
+        report = check_compliance_gaps({"id": "x"}, certificate=_Cert())
+        assert report.overall_status == "deficient"
+        assert len(report.items) > 0
+
+    def test_pune_bar_authority_present_and_cited(self):
+        """The real Supreme Court authority must be in the corpus."""
+        from services.compliance_copilot import get_authority
+
+        authority = get_authority("pune_bar_2026_part_b_signatory")
+        assert authority.nature == "judgment"
+        assert "2026 SCC OnLine SC 1297" in authority.citation
+        assert "W.P.(C) No. 599/2026" in authority.citation
+        assert "22 May 2026" in authority.citation
+
+    def test_pune_bar_holdings_encoded(self):
+        """The three limbs of the holding must be recorded."""
+        from services.compliance_copilot import get_authority
+
+        blob = " ".join(get_authority("pune_bar_2026_part_b_signatory").passages)
+        assert "upheld the constitutional validity" in blob
+        assert "Madras High Court" in blob
+        assert "79A" in blob
+        assert "39(1)" in blob and "39(2)" in blob
+
+    def test_every_authority_has_a_citation(self):
+        """No passage may float free of an authority."""
+        from services.compliance_copilot import all_authorities
+
+        for authority in all_authorities():
+            assert authority.citation.strip()
+            assert authority.short_cite.strip()
+            assert len(authority.passages) > 0
+
+
+class TestFindingsAreGrounded:
+    """Every finding must carry the authority it rests on."""
+
+    def test_all_findings_have_grounding(self):
+        report = check_compliance_gaps({"id": "x"})
+        assert len(report.items) > 0
+        for item in report.items:
+            assert item.authority_citation, f"{item.field} has no citation"
+            assert item.grounding_passages, f"{item.field} has no passages"
+
+    def test_device_identifier_passage_not_truncated(self):
+        """The device-identifier finding used to be cut at 120 chars."""
+        report = check_compliance_gaps({"id": "x"})
+        item = next(i for i in report.items if i.field == "device_identifier")
+        assert "..." not in item.description
+        for passage in item.grounding_passages:
+            assert not passage.endswith("...")
+
+    def test_report_lists_distinct_authorities(self):
+        report = check_compliance_gaps({"id": "x"})
+        assert len(report.authorities_relied_on) > 0
+        assert len(report.authorities_relied_on) == len(
+            set(report.authorities_relied_on)
+        )
+
+    def test_serialized_report_carries_grounding(self):
+        data = check_compliance_gaps({"id": "x"}).to_dict()
+        assert data["authorities_relied_on"]
+        assert data["label"]
+        for item in data["items"]:
+            assert item["authority_citation"]
+            assert item["grounding_passages"]
 
 
 # ══════════════════════════════════════════════

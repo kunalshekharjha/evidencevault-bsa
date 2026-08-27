@@ -275,8 +275,16 @@ class CopilotDraft(Base):
 
     # Lifecycle state — enforces human-in-the-loop
     status = Column(String(32), default="draft", nullable=False)
+
+    # One column per role, never overwritten by a later transition. A
+    # single shared field would leave the record showing only whoever
+    # acted last, so it could not answer "who reviewed this?" once the
+    # draft had moved on.
     reviewed_by = Column(String(256), nullable=True)
+    approved_by = Column(String(256), nullable=True)
+    finalized_by = Column(String(256), nullable=True)
     approved_at = Column(DateTime, nullable=True)
+    finalized_at = Column(DateTime, nullable=True)
 
     # Audit
     created_at = Column(DateTime, default=_utcnow, nullable=False)

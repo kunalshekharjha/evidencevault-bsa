@@ -124,8 +124,14 @@ def _extract_image_metadata(file_data: bytes) -> Dict[str, Any]:
 
 
 def _extract_pdf_metadata(file_data: bytes) -> Dict[str, Any]:
-    """Extract PDF properties using PyPDF2."""
-    from PyPDF2 import PdfReader
+    """Extract PDF properties using pypdf."""
+    # pypdf is the maintained successor to PyPDF2, which warns on
+    # import. Prefer it, and fall back so an environment that only has
+    # the old package keeps working until requirements are reinstalled.
+    try:
+        from pypdf import PdfReader
+    except ImportError:  # pragma: no cover - depends on what is installed
+        from PyPDF2 import PdfReader
 
     info: Dict[str, Any] = {}
     reader = PdfReader(io.BytesIO(file_data))

@@ -17,7 +17,23 @@ _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from database.models import Base, EvidenceRecord
+from database.models import Base, Case, EvidenceRecord
+
+
+
+@pytest.fixture(autouse=True)
+def isolated_transmission_log(tmp_path, monkeypatch):
+    """
+    Redirect the AI egress audit log into a temp file for every test.
+
+    The log is an append-only record of what actually crossed the
+    network boundary. Test runs must not write into the real one, or
+    the audit trail stops being an audit trail.
+    """
+    monkeypatch.setattr(
+        "services.ai_assist.TRANSMISSION_LOG_PATH",
+        tmp_path / "ai_transmission_log.jsonl",
+    )
 
 
 @pytest.fixture()
@@ -65,13 +81,28 @@ def sample_pdf_bytes():
 
 
 @pytest.fixture()
-def sample_evidence(session, sample_text_bytes):
-    """Insert and return a sample EvidenceRecord."""
+def sample_case(session):
+    """Insert and return a sample Case."""
+    case = Case(
+        id="test-case-0001",
+        case_number="CASE-2024-001",
+        case_name="Test vs. Test",
+        matter_type="Civil",
+    )
+    session.add(case)
+    session.flush()
+    return case
+
+
+@pytest.fixture()
+def sample_evidence(session, sample_text_bytes, sample_case):
+    """Insert and return a sample EvidenceRecord attached to a case."""
     from services.hash_service import calculate_hashes
 
     hashes = calculate_hashes(sample_text_bytes)
     record = EvidenceRecord(
         id="test-evidence-0001",
+        case_id=sample_case.id,
         file_name="test_document.txt",
         file_size=len(sample_text_bytes),
         file_type="text/plain",
@@ -79,8 +110,6 @@ def sample_evidence(session, sample_text_bytes):
         sha1_hash=hashes["SHA-1"],
         md5_hash=hashes["MD5"],
         metadata_json='{"file_name":"test_document.txt"}',
-        case_number="CASE-2024-001",
-        case_title="Test vs. Test",
         device_type="Computer / Storage Media",
         status="active",
     )

@@ -12,7 +12,7 @@ Pillow>=10.0.0
 mutagen>=1.47.0
 python-docx>=1.0.0
 openpyxl>=3.1.0
-PyPDF2>=3.0.0
+pypdf>=4.0.0
 
 # Data Processing
 pandas>=2.0.0
@@ -22,3 +22,9 @@ pytz>=2024.1
 
 # Utilities
 python-dateutil>=2.8.0
+
+# ── Optional: generative AI assist (Task 8) ──
+# The application runs fully offline without this. Install it, and set
+# EVIDENCEVAULT_API_KEY (or ANTHROPIC_API_KEY), only if you want the
+# optional Part B prose rewrite.
+# anthropic>=0.69.0

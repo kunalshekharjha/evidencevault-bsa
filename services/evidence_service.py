@@ -12,14 +12,14 @@ import json
 import shutil
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from config.settings import EVIDENCE_PREFIX, UPLOAD_DIR
-from database.models import EvidenceRecord
+from database.models import Case, EvidenceRecord
 from services.hash_service import calculate_hashes
 from services.metadata_service import extract_metadata, metadata_to_json
 
@@ -48,6 +48,31 @@ def generate_evidence_number(session: Session) -> str:
         next_seq = 1
 
     return f"{prefix}{next_seq:04d}"
+
+
+
+def safe_filename(name: str) -> str:
+    """
+    Reduce an untrusted filename to a single, harmless path component.
+
+    Directory separators of either flavour are stripped, as are traversal
+    segments and control characters, so a name like ``../../evil.txt``
+    cannot escape the directory it is written into — whether that is the
+    uploads folder on disk or an entry path inside an export ZIP.
+
+    The name is otherwise left alone: it is quoted verbatim in the
+    Section 63 certificate as the identity of the electronic record, so
+    mangling legitimate characters would put the certificate and the
+    bundle out of step.
+    """
+    # Strip any directory part under both POSIX and Windows rules — an
+    # upload named "a/b\c.txt" must not depend on the host OS.
+    candidate = PureWindowsPath(PurePosixPath(str(name)).name).name
+    candidate = "".join(ch for ch in candidate if ch.isprintable()).strip()
+
+    if not candidate or candidate in (".", ".."):
+        return "unnamed_evidence_file"
+    return candidate
 
 
 def create_evidence(
@@ -85,11 +110,11 @@ def create_evidence(
     if not evidence_number:
         evidence_number = generate_evidence_number(session)
 
-    # 4. Store file on disk
+    # 4. Store file on disk under a name that cannot escape the folder
     evidence_id = str(uuid.uuid4())
     stored_dir = UPLOAD_DIR / evidence_id
     stored_dir.mkdir(parents=True, exist_ok=True)
-    stored_path = stored_dir / filename
+    stored_path = stored_dir / safe_filename(filename)
     stored_path.write_bytes(file_data)
 
     # 5. Parse date_received
@@ -235,6 +260,8 @@ def search_evidence(query_str: str, session: Session) -> List[EvidenceRecord]:
     pattern = f"%{query_str}%"
     return (
         session.query(EvidenceRecord)
+        # Outer join so evidence not yet attached to a case still matches
+        .outerjoin(Case, EvidenceRecord.case_id == Case.id)
         .filter(
             or_(
                 EvidenceRecord.file_name.ilike(pattern),
@@ -243,6 +270,8 @@ def search_evidence(query_str: str, session: Session) -> List[EvidenceRecord]:
                 EvidenceRecord.sha256_hash.ilike(pattern),
                 EvidenceRecord.sha1_hash.ilike(pattern),
                 EvidenceRecord.md5_hash.ilike(pattern),
+                Case.case_number.ilike(pattern),
+                Case.case_name.ilike(pattern),
             )
         )
         .order_by(EvidenceRecord.upload_timestamp.desc())

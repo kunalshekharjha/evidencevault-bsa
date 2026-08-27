@@ -178,7 +178,7 @@ BSA_REQUIRED_FIELDS = {
         "device_owned_by": "Person who owned the device (BSA Schedule field)",
         "device_operated_by": "Person who operated the device (BSA Schedule field)",
     },
-    # Info — best practice per Pune Bar Association 2026 guidelines
+    # Info — supporting particulars called for by the BSA Schedule
     "info": {
         "source_of_evidence": "Source / origin of the electronic evidence",
         "device_make": "Make / manufacturer of the device",
@@ -188,6 +188,69 @@ BSA_REQUIRED_FIELDS = {
         "device_managed_by": "Person responsible for managing the device",
     },
 }
+
+# ──────────────────────────────────────────────
+# BSA Section 63 — Field → Authority Mapping
+# ──────────────────────────────────────────────
+# Binds every gap-checker rule to a key in the statutory knowledge
+# base, so that each finding can surface the authority it rests on.
+# Keys must exist in services.compliance_copilot._StatutoryKnowledgeBase.
+BSA_FIELD_AUTHORITY = {
+    # Critical
+    "sha256_hash": "section_63_hash_integrity",
+    "file_name": "section_63_device_identification",
+    "file_type": "section_63_device_identification",
+    "device_identifier": "section_63_device_identification",
+    "part_b_expert_signature": "section_63_certificate",
+    # Warning
+    "device_type": "section_63_device_identification",
+    "device_imei": "section_63_device_identification",
+    "device_mac_address": "section_63_device_identification",
+    "device_uid": "section_63_device_identification",
+    "device_serial": "section_63_device_identification",
+    "device_owned_by": "schedule_control_information",
+    "device_operated_by": "schedule_control_information",
+    # Info
+    "source_of_evidence": "section_63_certificate",
+    "device_make": "section_63_device_identification",
+    "device_model": "section_63_device_identification",
+    "device_location": "schedule_control_information",
+    "device_maintained_by": "schedule_control_information",
+    "device_managed_by": "schedule_control_information",
+}
+
+# ──────────────────────────────────────────────
+# Copilot — Chain of Custody Event Types
+# ──────────────────────────────────────────────
+# Every copilot action is written into the chain of custody so that
+# the record shows what the tool suggested and what the human did
+# with that suggestion.
+COC_EVENT_COPILOT_GENERATED = "Copilot — Draft Generated"
+COC_EVENT_COPILOT_REVIEWED = "Copilot — Suggestion Reviewed"
+COC_EVENT_COPILOT_APPROVED = "Copilot — Suggestion Accepted"
+COC_EVENT_COPILOT_REJECTED = "Copilot — Suggestion Rejected"
+COC_EVENT_COPILOT_FINALIZED = "Copilot — Draft Finalized"
+COC_EVENT_COPILOT_AI_CALL = "Copilot — AI Assist Invoked"
+
+COC_EVENT_TYPES_COPILOT = [
+    COC_EVENT_COPILOT_GENERATED,
+    COC_EVENT_COPILOT_REVIEWED,
+    COC_EVENT_COPILOT_APPROVED,
+    COC_EVENT_COPILOT_REJECTED,
+    COC_EVENT_COPILOT_FINALIZED,
+    COC_EVENT_COPILOT_AI_CALL,
+]
+
+# ──────────────────────────────────────────────
+# AI / Copilot Output Labelling
+# ──────────────────────────────────────────────
+# Applied to every copilot output surfaced in the UI or written into
+# a draft, so no generated text is ever presented as a finding of fact.
+AI_SUGGESTION_LABEL = (
+    "AI-assisted suggestion — requires verification by a qualified "
+    "legal professional. This is not legal advice and not a finding "
+    "of fact."
+)
 
 # ──────────────────────────────────────────────
 # Legal Disclaimer
