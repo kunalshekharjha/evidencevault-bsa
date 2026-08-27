@@ -166,6 +166,42 @@ def _render_authorities_reference() -> None:
             st.markdown("---")
 
 
+
+def _render_cross_border_notice() -> None:
+    """
+    Say plainly whether data leaves India before the user acts.
+
+    s. 16 DPDP Act permits transfer outside India, but a user who has
+    set an API key without realising the assist calls a US service has
+    not made an informed decision about their client's matter.
+    """
+    from config.settings import AI_TRANSFER_NOTICE
+    from services.ai_assist import ai_available, transfer_summary
+
+    if not ai_available():
+        st.markdown(
+            '<div class="info-box">🇮🇳 <b>Running fully offline.</b> '
+            "The AI assist is not configured, so nothing leaves this "
+            "machine. Drafts are compiled deterministically.</div>",
+            unsafe_allow_html=True,
+        )
+        return
+
+    summary = transfer_summary()
+    st.markdown(
+        f'<div class="warning-box">🌐 <b>Cross-border transfer active '
+        f"(s. 16 DPDP Act 2023).</b><br/>{AI_TRANSFER_NOTICE}</div>",
+        unsafe_allow_html=True,
+    )
+    if summary["total_attempts"]:
+        st.caption(
+            f"Register: {summary['transferred']} transfer(s), "
+            f"{summary['blocked']} blocked at the boundary, "
+            f"{summary['total_bytes']:,} bytes total. "
+            f"Full register on the Data Protection page."
+        )
+
+
 def _render_evidence_card(evidence: EvidenceRecord) -> None:
     """Display a summary card for the selected evidence."""
     case = evidence.case
@@ -211,6 +247,8 @@ def render_copilot_page(session: Session) -> None:
         """,
         unsafe_allow_html=True,
     )
+
+    _render_cross_border_notice()
 
     # ── Select Evidence ──
     evidence = _select_evidence(session)

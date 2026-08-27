@@ -250,6 +250,16 @@ def _render_case_detail(case: Case, session: Session) -> None:
     if case.case_description:
         st.markdown(f"**Description:** {case.case_description}")
 
+    # ── Retention posture (managed on the Data Protection page) ──
+    from services.retention_service import assess_case
+
+    retention = assess_case(case)
+    hold = "🔒 legal hold ON" if retention.legal_hold else "hold lifted"
+    st.caption(
+        f"**Retention:** matter is *{retention.matter_status}* — {hold}. "
+        f"{retention.summary} Manage on the Data Protection page."
+    )
+
     # Evidence linked to this case
     evidence_items = (
         session.query(EvidenceRecord)

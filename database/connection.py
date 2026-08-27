@@ -91,12 +91,26 @@ def _add_missing_columns() -> None:
                     # default. Leave it to a real migration rather than
                     # crash the app on startup.
                     continue
+
                 col_type = column.type.compile(dialect=engine.dialect)
+                clause = f'ADD COLUMN "{column.name}" {col_type}'
+
+                # The DEFAULT has to be part of the ALTER, or SQLite
+                # backfills existing rows with NULL and a NOT NULL
+                # column ends up violating its own constraint.
+                if column.server_default is not None:
+                    default_sql = column.server_default.arg
+                    default_sql = getattr(default_sql, "text", default_sql)
+                    if isinstance(default_sql, str) and not str(
+                        default_sql
+                    ).strip().isdigit():
+                        default_sql = "'" + str(default_sql).replace("'", "''") + "'"
+                    clause += f" DEFAULT {default_sql}"
+                    if not column.nullable:
+                        clause += " NOT NULL"
+
                 connection.execute(
-                    text(
-                        f'ALTER TABLE "{table.name}" '
-                        f'ADD COLUMN "{column.name}" {col_type}'
-                    )
+                    text(f'ALTER TABLE "{table.name}" {clause}')
                 )
 
 

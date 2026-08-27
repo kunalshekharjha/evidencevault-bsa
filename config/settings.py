@@ -6,6 +6,7 @@ in a single place without touching business logic.
 """
 
 import enum
+import os
 from pathlib import Path
 
 # ──────────────────────────────────────────────
@@ -127,6 +128,7 @@ PAGE_COC = "🔗 Chain of Custody"
 PAGE_CERTIFICATE = "📜 Section 63 Certificates"
 PAGE_COPILOT = "🤖 Compliance Copilot"
 PAGE_EXPORT = "📦 Exports"
+PAGE_DPDP = "🛡️ Data Protection"
 
 PAGES = [
     PAGE_CASES,
@@ -136,6 +138,7 @@ PAGES = [
     PAGE_CERTIFICATE,
     PAGE_COPILOT,
     PAGE_EXPORT,
+    PAGE_DPDP,
 ]
 
 # ──────────────────────────────────────────────
@@ -250,6 +253,130 @@ AI_SUGGESTION_LABEL = (
     "AI-assisted suggestion — requires verification by a qualified "
     "legal professional. This is not legal advice and not a finding "
     "of fact."
+)
+
+# ══════════════════════════════════════════════
+# DPDP ACT 2023 — DATA PROTECTION CONFIGURATION
+# ══════════════════════════════════════════════
+# The Digital Personal Data Protection Rules, 2025 were notified by
+# gazette on 13 November 2025, with the bulk of Data Fiduciary
+# obligations commencing 13 May 2027.
+#
+# WHY MOST OF THE ACT DOES NOT BITE ON THE EVIDENCE ITSELF
+# ─────────────────────────────────────────────────────────
+# s. 17(1)(a)-(c) DPDP Act exempts processing necessary for enforcing a
+# legal right or claim, for the functions of a court or tribunal, and
+# for the investigation or prosecution of an offence. That describes
+# what this application is for, so consent, notice and erasure-on-
+# request do not govern the evidence held here.
+#
+# The exemption is drafted as Chapter II "except sub-sections (1) and
+# (5) of section 8", so ACCOUNTABILITY and SECURITY SAFEGUARDS survive
+# it and apply in full. Those are the obligations this application is
+# built to meet.
+#
+# The practical consequence is that erasure is NOT offered on request.
+# Destroying material subject to legal proceedings is spoliation. What
+# is offered instead is a retention clock that starts when the matter
+# closes, gated behind an explicit legal hold.
+#
+# Verify the exemption's scope against the gazette text before relying
+# on it. Rule and section numbering shifted between the January 2025
+# draft rules and the notified version.
+# ──────────────────────────────────────────────
+
+DPDP_ACT_NAME = "Digital Personal Data Protection Act, 2023"
+DPDP_RULES_NAME = "Digital Personal Data Protection Rules, 2025"
+DPDP_RULES_NOTIFIED = "13 November 2025"
+DPDP_COMPLIANCE_DEADLINE = "13 May 2027"
+
+# The lawful basis every evidence record in this application rests on.
+DPDP_LEGAL_BASIS = (
+    "s. 17(1)(a) DPDP Act 2023 — processing necessary for enforcing a "
+    "legal right or claim. Read with s. 17(1)(b) where the processing "
+    "is for the functions of a court or tribunal, and s. 17(1)(c) where "
+    "it is for the investigation or prosecution of an offence."
+)
+
+DPDP_SURVIVING_OBLIGATIONS = (
+    "s. 8(1) DPDP Act 2023 — the Data Fiduciary remains responsible for "
+    "compliance in respect of processing undertaken by it or on its "
+    "behalf.",
+    "s. 8(5) DPDP Act 2023 — the Data Fiduciary shall protect personal "
+    "data in its possession by taking reasonable security safeguards to "
+    "prevent a personal data breach.",
+)
+
+# ──────────────────────────────────────────────
+# Data Protection Officer / grievance contact
+# ──────────────────────────────────────────────
+# s. 8(9) requires the business contact information of the DPO (or the
+# person able to answer questions about the processing) to be
+# published; s. 8(10) requires an effective grievance mechanism.
+# Set these per deployment — they appear in the footer and in every
+# generated ROPA.
+DPO_NAME = os.environ.get("EVIDENCEVAULT_DPO_NAME", "").strip()
+DPO_EMAIL = os.environ.get("EVIDENCEVAULT_DPO_EMAIL", "").strip()
+DPO_ADDRESS = os.environ.get("EVIDENCEVAULT_DPO_ADDRESS", "").strip()
+GRIEVANCE_CHANNEL = os.environ.get("EVIDENCEVAULT_GRIEVANCE", "").strip()
+
+DPO_NOT_CONFIGURED = (
+    "Not configured — set EVIDENCEVAULT_DPO_NAME, "
+    "EVIDENCEVAULT_DPO_EMAIL and EVIDENCEVAULT_DPO_ADDRESS. "
+    "s. 8(9) DPDP Act requires this contact to be published."
+)
+
+
+def dpo_is_configured() -> bool:
+    """True when enough DPO contact detail exists to publish."""
+    return bool(DPO_NAME and DPO_EMAIL)
+
+
+# ──────────────────────────────────────────────
+# Retention
+# ──────────────────────────────────────────────
+# The clock starts when the matter closes, never while it is live.
+DEFAULT_RETENTION_YEARS = int(
+    os.environ.get("EVIDENCEVAULT_RETENTION_YEARS", "8")
+)
+
+MATTER_STATUS_ACTIVE = "active"
+MATTER_STATUS_CLOSED = "closed"
+MATTER_STATUS_DISPOSED = "disposed"
+
+MATTER_STATUSES = [
+    MATTER_STATUS_ACTIVE,
+    MATTER_STATUS_CLOSED,
+    MATTER_STATUS_DISPOSED,
+]
+
+MATTER_STATUS_LABELS = {
+    MATTER_STATUS_ACTIVE: "Active — matter is live, retention clock not started",
+    MATTER_STATUS_CLOSED: "Closed — clock running, appeal or review may follow",
+    MATTER_STATUS_DISPOSED: "Disposed — finally decided, no proceeding pending",
+}
+
+LEGAL_HOLD_DEFAULT_REASON = (
+    "Matter is live. Evidence subject to pending or contemplated "
+    "proceedings must not be destroyed."
+)
+
+# ──────────────────────────────────────────────
+# Cross-border transfer (s. 16 DPDP Act)
+# ──────────────────────────────────────────────
+# The optional AI assist is the only outbound path in the application.
+# s. 16 permits transfer outside India except to countries the Central
+# Government restricts by notification, so the obligation here is to
+# keep a record of what was transferred and to say so before it happens.
+AI_TRANSFER_RECIPIENT = "Anthropic PBC"
+AI_TRANSFER_COUNTRY = "United States of America"
+AI_TRANSFER_NOTICE = (
+    "Enabling the AI assist transfers data outside India to "
+    f"{AI_TRANSFER_RECIPIENT} ({AI_TRANSFER_COUNTRY}). Only redacted, "
+    "non-identifying structural facts are sent — never the evidence "
+    "file, a party name, a case number, a hash or a device identifier. "
+    "Every transfer is recorded in the transfer register, which you can "
+    "read on this page."
 )
 
 # ──────────────────────────────────────────────

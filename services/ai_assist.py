@@ -52,7 +52,12 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from config.settings import AI_SUGGESTION_LABEL, BASE_DIR
+from config.settings import (
+    AI_SUGGESTION_LABEL,
+    AI_TRANSFER_COUNTRY,
+    AI_TRANSFER_RECIPIENT,
+    BASE_DIR,
+)
 
 # ── Configuration ──
 # Checked in order; the first one set wins.
@@ -616,3 +621,75 @@ def read_transmission_log(limit: int = 50) -> List[Dict[str, Any]]:
         except json.JSONDecodeError:
             continue
     return records
+
+
+# ══════════════════════════════════════════════════════════════
+# 6. THE TRANSFER REGISTER — s. 16 DPDP ACT 2023
+# ══════════════════════════════════════════════════════════════
+# s. 16 permits transfer of personal data outside India except to a
+# country the Central Government restricts by notification. The
+# obligation that follows is evidential: be able to show what went
+# where, when, and how much.
+#
+# The transmission log written on every call already is that register.
+# What follows presents it as one, so it can be produced on demand
+# rather than reconstructed from JSONL after the fact.
+
+
+def transfer_register(limit: int = 200) -> List[Dict[str, Any]]:
+    """
+    Return the cross-border transfer register, newest first.
+
+    One row per outbound attempt, including attempts that were blocked
+    before anything left. A blocked row is as much a part of the record
+    as a sent one — it shows the boundary held.
+    """
+    rows: List[Dict[str, Any]] = []
+
+    for record in read_transmission_log(limit=limit):
+        outcome = str(record.get("outcome", "unknown"))
+        sent = outcome == "sent"
+        rows.append({
+            "timestamp": record.get("timestamp", ""),
+            "recipient": AI_TRANSFER_RECIPIENT,
+            "country": AI_TRANSFER_COUNTRY,
+            "model": record.get("model", ""),
+            "outcome": outcome,
+            "transferred": sent,
+            "bytes": record.get("payload_bytes", 0) if sent else 0,
+            "payload_sha256": record.get("payload_sha256", ""),
+            "value_fields": record.get("transmitted_value_fields", []) or [],
+            "presence_only_count": len(
+                record.get("presence_only_fields", []) or []
+            ),
+            "evidence_ref": str(record.get("evidence_id_hash", ""))[:16],
+        })
+
+    rows.sort(key=lambda r: r["timestamp"], reverse=True)
+    return rows
+
+
+def transfer_summary() -> Dict[str, Any]:
+    """Headline figures for the register, for display and for the ROPA."""
+    rows = transfer_register()
+    sent = [r for r in rows if r["transferred"]]
+    blocked = [r for r in rows if not r["transferred"]]
+
+    value_fields: List[str] = []
+    for row in sent:
+        for field in row["value_fields"]:
+            if field not in value_fields:
+                value_fields.append(field)
+
+    return {
+        "any_transfer": bool(sent),
+        "total_attempts": len(rows),
+        "transferred": len(sent),
+        "blocked": len(blocked),
+        "total_bytes": sum(r["bytes"] for r in sent),
+        "recipient": AI_TRANSFER_RECIPIENT,
+        "country": AI_TRANSFER_COUNTRY,
+        "value_fields_ever_sent": sorted(value_fields),
+        "first": sent[-1]["timestamp"] if sent else None,
+        "last": sent[0]["timestamp"] if sent else None,
+    }

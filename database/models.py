@@ -21,6 +21,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
 
@@ -55,6 +56,22 @@ class Case(Base):
     opposing_party = Column(String(256), nullable=True)
     advocate_name = Column(String(256), nullable=True)
     case_description = Column(Text, nullable=True)
+
+    # ── Matter lifecycle & retention (DPDP s. 8(7), read with s. 17(1)) ──
+    # The retention clock starts when the matter closes, never while it
+    # is live. Legal hold defaults ON: evidence attached to a pending or
+    # contemplated proceeding must not be destroyed, and DPDP does not
+    # ask for it to be — s. 17(1)(a) exempts processing necessary for
+    # enforcing a legal right or claim.
+    matter_status = Column(
+        String(32), default="active", server_default="active", nullable=False
+    )
+    closed_at = Column(DateTime, nullable=True)
+    legal_hold = Column(
+        Boolean, default=True, server_default=text("1"), nullable=False
+    )
+    legal_hold_reason = Column(Text, nullable=True)
+    retention_years = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=_utcnow, nullable=False)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
@@ -234,6 +251,51 @@ class CertificateRecord(Base):
 
     def __repr__(self) -> str:
         return f"<Certificate {self.certificate_number}>"
+
+
+# ══════════════════════════════════════════════
+# RETENTION TOMBSTONE
+# ══════════════════════════════════════════════
+
+class RetentionTombstone(Base):
+    """
+    What survives a purge.
+
+    Deleting a case removes the personal data, but the fact that the
+    case existed and was destroyed on a given date by a named person is
+    itself the evidence that retention was handled lawfully. A purge
+    with no record of it looks identical to data going missing.
+
+    Nothing here is personal data: case reference, counts, timestamps
+    and the SHA-256 digests of the files destroyed. The digests let a
+    later dispute establish whether a document produced by someone else
+    is the same one this office once held.
+    """
+
+    __tablename__ = "retention_tombstones"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+
+    case_number = Column(String(128), nullable=False)
+    matter_type = Column(String(128), nullable=True)
+
+    evidence_count = Column(Integer, nullable=False, default=0)
+    certificate_count = Column(Integer, nullable=False, default=0)
+    coc_event_count = Column(Integer, nullable=False, default=0)
+
+    # Newline-separated SHA-256 digests of the destroyed files.
+    evidence_hashes = Column(Text, nullable=True)
+
+    case_opened_at = Column(DateTime, nullable=True)
+    matter_closed_at = Column(DateTime, nullable=True)
+    retention_due_at = Column(DateTime, nullable=True)
+
+    purged_at = Column(DateTime, default=_utcnow, nullable=False)
+    purged_by = Column(String(256), nullable=False)
+    purge_reason = Column(Text, nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<Tombstone {self.case_number} purged {self.purged_at}>"
 
 
 # ══════════════════════════════════════════════

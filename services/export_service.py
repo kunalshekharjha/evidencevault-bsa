@@ -24,8 +24,10 @@ from services.evidence_service import (
     get_evidence_metadata,
     safe_filename,
 )
+from services.ai_assist import transfer_summary
 from services.coc_service import get_coc_timeline
 from services.compliance_copilot import get_finalized_draft
+from services.ropa_service import generate_ropa
 from services.pdf_service import generate_certificate_pdf, generate_hash_report_pdf, generate_coc_report_pdf
 from templates.certificate_template import (
     PART_B_INCOMPLETE_BANNER,
@@ -356,7 +358,32 @@ def export_evidence_bundle(
             )
             manifest_lines.append("")
 
-        # 6. Write manifest
+        # 7. ROPA for every case represented in the bundle (s. 8(1) DPDP)
+        #    A bundle leaves the building. Whoever receives it should be
+        #    able to see what personal data it carries and on what basis,
+        #    without having to open the application that produced it.
+        seen_cases = set()
+        for eid in evidence_ids:
+            evidence = get_evidence_by_id(eid, session)
+            if evidence is None or evidence.case is None:
+                continue
+            if evidence.case.id in seen_cases:
+                continue
+            seen_cases.add(evidence.case.id)
+
+            ropa = generate_ropa(
+                evidence.case,
+                session,
+                ai_used=transfer_summary()["any_transfer"],
+            )
+            ropa_name = f"ROPA_{_safe_component(evidence.case.case_number)}.txt"
+            zf.writestr(ropa_name, ropa.encode("utf-8"))
+            manifest_lines.append(
+                f"[ROPA]  {ropa_name}  "
+                f"(record of processing activities, {evidence.case.case_number})"
+            )
+
+        # 8. Write manifest
         zf.writestr("MANIFEST.txt", "\n".join(manifest_lines))
 
     return buf.getvalue()

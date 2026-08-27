@@ -22,15 +22,20 @@ import streamlit as st
 
 from config.settings import (
     APP_NAME,
+    DPO_EMAIL,
+    DPO_NAME,
+    GRIEVANCE_CHANNEL,
     LEGAL_DISCLAIMER,
     PAGES,
     PAGE_CASES,
     PAGE_CERTIFICATE,
     PAGE_COC,
     PAGE_COPILOT,
+    PAGE_DPDP,
     PAGE_EXPORT,
     PAGE_INTAKE,
     PAGE_REGISTER,
+    dpo_is_configured,
 )
 from database.connection import get_session, init_db
 from ui.styles import inject_custom_css
@@ -42,6 +47,7 @@ from ui.pages.chain_of_custody import render_coc_page
 from ui.pages.certificate import render_certificate_page
 from ui.pages.copilot import render_copilot_page
 from ui.pages.export import render_export_page
+from ui.pages.data_protection import render_data_protection_page
 
 
 def main() -> None:
@@ -81,14 +87,24 @@ def main() -> None:
             render_copilot_page(session)
         elif selected_page == PAGE_EXPORT:
             render_export_page(session)
+        elif selected_page == PAGE_DPDP:
+            render_data_protection_page(session)
         else:
             render_cases_page(session)
 
-    # ── Footer Disclaimer ──
+    # ── Footer: disclaimer + published DPO contact (s. 8(9) DPDP) ──
     st.markdown(
         f'<div class="disclaimer">⚖️ {LEGAL_DISCLAIMER}</div>',
         unsafe_allow_html=True,
     )
+    if dpo_is_configured():
+        st.markdown(
+            f'<div class="disclaimer">🛡️ Data Protection Officer: '
+            f"{DPO_NAME} — {DPO_EMAIL}"
+            + (f" · Grievances: {GRIEVANCE_CHANNEL}" if GRIEVANCE_CHANNEL else "")
+            + "</div>",
+            unsafe_allow_html=True,
+        )
 
 
 if __name__ == "__main__":
