@@ -24,13 +24,16 @@ It **only**: calculates hashes, extracts metadata, records evidence information,
 | Database | SQLite (via SQLAlchemy ORM) |
 | PDF Generation | ReportLab |
 | Hashing | hashlib (SHA-256, SHA-1, MD5) |
+| Optional AI assist | Anthropic API (`claude-opus-5`) — off unless a key is set |
 
 ## Core Workflow
 
 ```
 Evidence Intake → Evidence Registration → Metadata Extraction → Hash Generation
     ↓
-Chain of Custody Documentation → Section 63 Certificate Preparation
+Chain of Custody Documentation → Integrity Verification (re-checkable at any time)
+    ↓
+Compliance Gap Check → Section 63 Certificate → Part B Narrative (human-approved)
     ↓
 Evidence Package Export
 ```
@@ -45,7 +48,10 @@ Evidence Package Export
 6. **Chain of Custody** — Timeline and table views with PDF reports
 7. **Section 63 Certificate** — Part A & B with PDF and text export
 8. **Evidence Register** — Searchable register with full detail views
-9. **Export Package** — ZIP with original, hash PDF, metadata, CoC, certificate, manifest
+9. **Integrity Verification** — Re-check any stored file against its registered hashes, compare a file you have been given, identify an unknown file against the whole vault, or sweep every record at once
+10. **Compliance Copilot** — Checks an evidence record against Section 63 and the Schedule, grounding every finding in a named statute or judgment; drafts the Part B expert narrative through a review → approve → finalize workflow that a human must drive
+11. **Export Package** — ZIP with original, hash PDF, metadata, CoC, certificate, finalized Part B narrative, ROPA, and manifest
+12. **Data Protection** — Record of Processing Activities, retention and legal hold, cross-border transfer register, and DPO contact under the Digital Personal Data Protection Act, 2023
 
 ## Project Structure
 
@@ -70,7 +76,13 @@ evidencevault_bsa/
 │   ├── coc_service.py              # Chain of custody operations
 │   ├── certificate_service.py      # Section 63 certificate logic
 │   ├── pdf_service.py              # ReportLab PDF generation
-│   └── export_service.py           # ZIP bundle & CSV export
+│   ├── export_service.py           # ZIP bundle & CSV export
+│   ├── verification_service.py     # Re-check files against registered hashes
+│   ├── compliance_copilot.py       # Gap check, Part B drafting, draft lifecycle
+│   ├── ai_assist.py                # Optional AI rewrite + egress boundary
+│   ├── retention_service.py        # Retention clock, legal hold, purge
+│   ├── ropa_service.py             # Record of Processing Activities
+│   └── demo_service.py             # Deterministic demo case
 ├── templates/
 │   └── certificate_template.py     # Statutory text constants
 ├── ui/
@@ -116,6 +128,31 @@ streamlit run app.py
 
 The application will be available at `http://localhost:8501`.
 
+## Configuration
+
+Everything below is optional. Unset, the application runs fully offline
+with sensible defaults.
+
+| Variable | Effect |
+|---|---|
+| `EVIDENCEVAULT_API_KEY` / `ANTHROPIC_API_KEY` | Enables the optional AI assist. Unset = fully offline. |
+| `EVIDENCEVAULT_DPO_NAME` | Data Protection Officer name, published in the footer and every ROPA |
+| `EVIDENCEVAULT_DPO_EMAIL` | DPO contact email |
+| `EVIDENCEVAULT_DPO_ADDRESS` | DPO postal address |
+| `EVIDENCEVAULT_GRIEVANCE` | Grievance channel (URL or address) |
+| `EVIDENCEVAULT_RETENTION_YEARS` | Retention period from matter closure. Default `8`. |
+
+## Tests
+
+```bash
+python -m pytest
+```
+
+231 tests. One of them (`tests/test_ai_assist.py`) makes a real outbound
+call to the Anthropic API when the `anthropic` package is installed — it
+uses an invalid key and relies on the rejection to exercise the fallback
+path. Only the redacted payload is sent.
+
 ## Database
 
 The application uses SQLite with four core tables:
@@ -127,12 +164,72 @@ The application uses SQLite with four core tables:
 
 The database is auto-created on first run.
 
-## Security Considerations
+## Security & Data Protection
+
+### What holds
 
 - All evidence files are stored locally in the `uploads/` directory
-- Hash values are computed using Python's `hashlib` — no AI-generated hashes
-- The application does not require internet connectivity for core operations
-- No external APIs are called for evidence processing
+- Hash values are computed by Python's `hashlib` — never by a model
+- Core operation requires no internet connectivity
+- **No evidence file, party name, case number, hash or device identifier
+  is ever transmitted anywhere**, under any configuration
+
+### The one thing that leaves the machine
+
+The Compliance Copilot has an **optional** AI assist. It is **off** unless
+you install the `anthropic` package *and* set an API key. With it enabled,
+one outbound call per draft goes to the Anthropic API (United States).
+
+What crosses the boundary is deliberately narrow: non-identifying
+structural facts (file type, size, device type/make/model), a
+present/absent map of which statutory fields are filled in — never what
+they say — and the compliance findings with the public legal text behind
+them. Identifying values are replaced with placeholder tokens and
+substituted back locally after the response returns.
+
+That claim is enforced rather than asserted: before any request is made,
+the outbound bytes are scanned against the real local values, and the
+call is aborted if any of them appears. Every attempt — sent or blocked —
+is appended to `data/ai_transmission_log.jsonl` with the exact payload and
+its SHA-256, and surfaces as a cross-border transfer register on the Data
+Protection page.
+
+Leave the key unset and the application is entirely offline.
+
+### Known gaps
+
+Two, both material, both stated in every ROPA the application generates:
+
+- **No encryption at rest.** Evidence files and the SQLite database sit in
+  plaintext on the host filesystem.
+- **No authentication.** Anyone with access to the host has access to every
+  matter, and read access is not logged. The reviewer, approver and
+  finalizer names recorded against Copilot drafts are free text, not
+  authenticated identities.
+
+Both are acceptable for a single user on their own machine. **Neither is
+acceptable on shared or networked infrastructure**, and they should be
+addressed before this application holds live client matters in such an
+environment.
+
+### DPDP Act 2023 position
+
+Evidence held here rests on **s. 17(1)(a)–(c)** — processing necessary for
+enforcing a legal right or claim, for the functions of a court, and for
+the investigation or prosecution of an offence. That exemption is drafted
+as Chapter II *except* s. 8(1) and s. 8(5), so **accountability and
+security safeguards survive it**.
+
+Consequently, erasure on request is deliberately **not** offered:
+destroying material subject to proceedings is spoliation. Retention is
+handled instead by a clock that starts when the matter closes, gated
+behind a legal hold that must be lifted by a named person for a stated
+reason. Destruction leaves a tombstone recording what was destroyed, by
+whom and why — with no personal data in it.
+
+Verify the exemption's scope against the gazette text before relying on
+it. The Rules were notified 13 November 2025; the bulk of Data Fiduciary
+obligations commence 13 May 2027.
 
 ## License
 

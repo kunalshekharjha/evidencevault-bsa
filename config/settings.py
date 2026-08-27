@@ -101,6 +101,15 @@ MATTER_TYPES = [
 # ──────────────────────────────────────────────
 # Chain of Custody Event Types
 # ──────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# Integrity verification events
+# ──────────────────────────────────────────────
+# A verification is a custody event. Recorded with a date and a name it
+# becomes evidence that the file was intact on that date; unrecorded it
+# is only a reassurance. Failures are logged as loudly as successes.
+COC_EVENT_VERIFICATION = "Integrity Verification — Passed"
+COC_EVENT_VERIFICATION_FAILED = "Integrity Verification — FAILED"
+
 COC_EVENT_TYPES = [
     "Intake / Received",
     "Transfer",
