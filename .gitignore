@@ -49,3 +49,6 @@ data/ai_transmission_log.jsonl
 .env.*
 !.env.example
 *.key
+
+# Editor/agent tooling
+.claude/
