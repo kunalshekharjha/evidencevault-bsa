@@ -16,7 +16,82 @@ from services.certificate_service import (
     build_certificate_data,
     save_certificate,
 )
-from services.pdf_service import generate_certificate_pdf, generate_certificate_text
+from services.pdf_service import (
+    generate_certificate_pdf_for_regime,
+    generate_certificate_text_for_regime,
+)
+
+
+def _render_regime_banner(evidence) -> None:
+    """
+    Show which certificate this matter will produce, before the form.
+
+    The two templates are genuinely different documents — one signatory
+    under s.65B(4), two under s.63(4)(c) — so the advocate needs to know
+    which one they are filling in, not discover it on the download.
+    """
+    from services.regime_matter_service import certificate_is_blocked, effective_regime
+    from services.regime_service import RegimeStatus
+
+    case = getattr(evidence, "case", None)
+    if case is None:
+        st.markdown(
+            '<div class="warning-box">This exhibit is not attached to a '
+            "matter, so the governing statute cannot be determined. "
+            "Attach it to a case first.</div>",
+            unsafe_allow_html=True,
+        )
+        return
+
+    result = effective_regime(case)
+
+    if result.regime == "IEA_65B":
+        st.markdown(
+            '<div class="info-box">'
+            "⚖️ <b>Evidence Act 1872, s. 65B(4)</b> — this matter was "
+            "pending immediately before 1 July 2024, so s.170(2) BSA "
+            "preserves the Evidence Act. The certificate has <b>one "
+            "signatory</b> and no Part B.<br/>"
+            "<b>The generated document carries [[VERIFY]] markers</b> "
+            "where the statutory wording has not been confirmed. Replace "
+            "them before filing."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    elif result.regime == "BSA_63":
+        st.markdown(
+            '<div class="info-box">'
+            "⚖️ <b>BSA 2023, s. 63(4)(c)</b> — Schedule format, with Part A "
+            "by the party and Part B by an expert. <b>Two signatories</b> "
+            "are required."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            '<div class="warning-box">'
+            f"⚖️ <b>Governing statute not settled.</b> {result.reason}<br/>"
+            "Resolve this on the Cases page before generating a "
+            "certificate."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+    blocked = certificate_is_blocked(case)
+    if blocked and result.status != RegimeStatus.FLAG_ORIGINAL_DEVICE:
+        st.warning(blocked)
+    elif blocked:
+        st.info(blocked)
+
+def _regime_of(evidence) -> str:
+    """The governing statute for this exhibit's matter, or '' if unsettled."""
+    from services.regime_matter_service import effective_regime
+
+    case = getattr(evidence, "case", None)
+    if case is None:
+        return ""
+    return effective_regime(case).regime or ""
+
 
 
 def render_certificate_page(session: Session) -> None:
@@ -113,6 +188,8 @@ def render_certificate_page(session: Session) -> None:
 
     st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
+    # ── Which statute governs, and therefore which template ──
+    _render_regime_banner(evidence)
     # ── Certificate Form ──
     with st.form("certificate_form"):
         # ──── PART A ────
@@ -156,26 +233,74 @@ def render_certificate_page(session: Session) -> None:
 
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
-        # ──── PART B (optional) ────
-        st.markdown("### 🔬 Part B — Expert Verification (Optional)")
-        st.markdown(
-            """
-            <div class="info-box">
-                Complete this section only if an expert is verifying the electronic record.
-                Leave blank if not applicable.
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        # ──── PART B (BSA only) ────
+        _regime = _regime_of(evidence)
+        if _regime == "IEA_65B":
+            st.markdown("### 🔬 Part B — not applicable")
+            st.markdown(
+                '<div class="info-box">'
+                "Section 65B(4) of the Evidence Act requires <b>one</b> "
+                "signatory, in a responsible official position in relation "
+                "to the device or the relevant activities. It does not "
+                "require a second signature by an expert — that is a BSA "
+                "innovation under s.63(4)(c). Part B is therefore omitted "
+                "from this certificate."
+                "</div>",
+                unsafe_allow_html=True,
+            )
+            expert_name = expert_parentage = expert_designation = ""
+            expert_address = expert_remarks = ""
+            expert_qualification = expert_examination_basis = ""
+            expert_s79a_notified = None
+        else:
+            st.markdown("### 🔬 Part B — Expert Verification")
+            st.markdown(
+                """
+                <div class="info-box">
+                    s.63(4)(c) BSA requires the certificate to be signed by the
+                    person in charge of the device or of the management of the
+                    relevant activities <b>and an expert</b>. A Part A-only
+                    certificate follows the repealed s.65B(4) single-signatory
+                    pattern and is liable to be held defective.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
-        col3, col4 = st.columns(2)
-        with col3:
-            expert_name = st.text_input("Expert Name")
-            expert_parentage = st.text_input("Expert S/o, D/o")
-            expert_designation = st.text_input("Expert Designation")
-        with col4:
-            expert_address = st.text_area("Expert Address", height=80)
-            expert_remarks = st.text_area("Expert Remarks", height=80)
+            col3, col4 = st.columns(2)
+            with col3:
+                expert_name = st.text_input("Expert Name")
+                expert_parentage = st.text_input("Expert S/o, D/o")
+                expert_designation = st.text_input(
+                    "Designation / Organisation")
+                expert_qualification = st.text_input(
+                    "Qualification",
+                    placeholder="e.g. M.Tech (Computer Science), CHFI",
+                )
+            with col4:
+                expert_address = st.text_area("Expert Address", height=80)
+                expert_examination_basis = st.text_area(
+                    "Basis / method of examination", height=80,
+                    placeholder="How the record was examined, and on what "
+                                "material the opinion rests.",
+                )
+                expert_remarks = st.text_area("Expert Remarks", height=80)
+
+            expert_s79a_notified = st.radio(
+                "Is the expert from a body notified as an Examiner of "
+                "Electronic Evidence under s.79A IT Act 2000?",
+                options=["unknown", "yes", "no"],
+                horizontal=True,
+                index=0,
+            )
+            st.caption(
+                "Recorded, not validated. s.63(4) does not specify who "
+                "qualifies as an expert, and Pune Bar Assn. v. Union of "
+                "India (SC, 22 May 2026) held that notification under "
+                "s.79A is not the only route — special skill in computer "
+                "science or cyber forensics may suffice where the court is "
+                "satisfied on reliable material. The advocate decides."
+            )
 
         st.markdown("")
         submitted = st.form_submit_button(
@@ -198,6 +323,9 @@ def render_certificate_page(session: Session) -> None:
             "expert_designation": expert_designation,
             "expert_address": expert_address,
             "expert_remarks": expert_remarks,
+            "expert_qualification": expert_qualification,
+            "expert_examination_basis": expert_examination_basis,
+            "expert_s79a_notified": expert_s79a_notified,
         }
 
         try:
@@ -205,10 +333,10 @@ def render_certificate_page(session: Session) -> None:
             cert_data = build_certificate_data(evidence, form_data, session)
 
             # Generate PDF
-            pdf_bytes = generate_certificate_pdf(cert_data)
+            pdf_bytes = generate_certificate_pdf_for_regime(cert_data)
 
             # Generate text version
-            text_content = generate_certificate_text(cert_data)
+            text_content = generate_certificate_text_for_regime(cert_data)
 
             # Save to database
             cert_record = save_certificate(cert_data, session)

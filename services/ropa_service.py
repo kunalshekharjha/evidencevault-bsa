@@ -119,6 +119,12 @@ _NON_PERSONAL = frozenset({
     "parent_proceeding_type", "application_filing_date",
     "original_device_produced", "regime_override",
     "regime_override_reason", "regime_override_at",
+    # Certificate: which statute it was drawn under, and the expert's
+    # professional particulars. A qualification and an examination method
+    # describe expertise, not a person; the expert's NAME is mapped in
+    # _CERTIFICATE_FIELDS.
+    "regime", "expert_qualification", "expert_examination_basis",
+    "expert_s79a_notified",
 })
 
 

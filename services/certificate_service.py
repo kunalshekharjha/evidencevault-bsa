@@ -65,12 +65,23 @@ class CertificateData:
     place_of_signing: str
     generated_at: datetime
 
+    # Which statute this certificate is drawn under.
+    # Defaults to BSA so existing callers keep their behaviour.
+    regime: str = "BSA_63"
+
     # Part B — Expert (all optional)
     expert_name: Optional[str] = None
     expert_parentage: Optional[str] = None
     expert_designation: Optional[str] = None
     expert_address: Optional[str] = None
     expert_remarks: Optional[str] = None
+
+    # Part B — expert qualification. Recorded, never validated:
+    # s.63(4) does not say who qualifies, and Pune Bar Assn. (SC, 2026)
+    # held s.79A notification is not the only route.
+    expert_qualification: Optional[str] = None
+    expert_examination_basis: Optional[str] = None
+    expert_s79a_notified: Optional[str] = None   # yes | no | unknown
 
 
 def generate_certificate_number(session: Session) -> str:
@@ -99,6 +110,23 @@ def generate_certificate_number(session: Session) -> str:
         next_seq = 1
 
     return f"{prefix}{next_seq:04d}"
+
+
+def _regime_for_evidence(evidence) -> str:
+    """
+    The governing statute for the matter this evidence belongs to.
+
+    Imported lazily so certificate_service keeps no import-time dependency
+    on the regime layer, and so a certificate can still be built for a
+    stray exhibit with no case attached.
+    """
+    from services.regime_matter_service import effective_regime
+
+    case = getattr(evidence, "case", None)
+    if case is None:
+        return ""
+    result = effective_regime(case)
+    return result.regime or ""
 
 
 def build_certificate_data(
@@ -142,14 +170,34 @@ def build_certificate_data(
     if missing:
         raise ValueError(f"Missing required fields: {', '.join(missing)}")
 
-    if not form_data.get("device_lawful_control"):
-        raise ValueError("You must affirm lawful control of the device.")
-    if not form_data.get("device_proper_working"):
-        raise ValueError("You must affirm the device was in proper working order.")
-    if not form_data.get("ordinary_course"):
+    # Which statute governs. Taken from the matter when the caller does
+    # not say, so a certificate cannot silently be drawn under the wrong
+    # Act; an explicit regime in form_data wins, which is what the
+    # advocate's override on the matter ultimately feeds.
+    regime = (form_data.get("regime") or "").strip()
+    if not regime:
+        regime = _regime_for_evidence(evidence)
+
+    if regime not in ("IEA_65B", "BSA_63"):
         raise ValueError(
-            "You must affirm information was fed in the ordinary course of business."
+            f"Unknown regime {regime!r}. The governing statute must be "
+            f"determined on the matter before a certificate is drawn."
         )
+
+    # The three affirmations are the BSA Part A declarations. Under the
+    # Evidence Act the equivalent ground is covered by the s.65B(2)
+    # conditions, whose wording is not yet confirmed — so they are not
+    # demanded here, and the certificate carries [[VERIFY]] markers
+    # instead of pretending the statement has been made.
+    if regime == "BSA_63":
+        if not form_data.get("device_lawful_control"):
+            raise ValueError("You must affirm lawful control of the device.")
+        if not form_data.get("device_proper_working"):
+            raise ValueError("You must affirm the device was in proper working order.")
+        if not form_data.get("ordinary_course"):
+            raise ValueError(
+                "You must affirm information was fed in the ordinary course of business."
+            )
 
     cert_number = generate_certificate_number(session)
 
@@ -202,6 +250,12 @@ def build_certificate_data(
         expert_designation=form_data.get("expert_designation", "").strip() or None,
         expert_address=form_data.get("expert_address", "").strip() or None,
         expert_remarks=form_data.get("expert_remarks", "").strip() or None,
+        expert_qualification=form_data.get("expert_qualification", "").strip() or None,
+        expert_examination_basis=(
+            form_data.get("expert_examination_basis", "").strip() or None
+        ),
+        expert_s79a_notified=form_data.get("expert_s79a_notified") or None,
+        regime=regime,
     )
 
 
@@ -226,6 +280,10 @@ def save_certificate(
         expert_designation=cert_data.expert_designation,
         expert_address=cert_data.expert_address,
         expert_remarks=cert_data.expert_remarks,
+        expert_qualification=cert_data.expert_qualification,
+        expert_examination_basis=cert_data.expert_examination_basis,
+        expert_s79a_notified=cert_data.expert_s79a_notified,
+        regime=cert_data.regime,
         place_of_signing=cert_data.place_of_signing,
         generated_at=cert_data.generated_at,
         pdf_path=pdf_path,

@@ -9,6 +9,8 @@ Covers two guarantees the application makes:
      finalized the package.
 """
 
+from datetime import datetime
+
 import pytest
 
 from config.settings import (
@@ -33,11 +35,16 @@ from services.compliance_copilot import (
 @pytest.fixture()
 def evidence(session):
     """A minimal evidence record attached to a case."""
+    # Proceeding facts included: a certificate cannot be drawn for a
+    # matter whose governing statute is undetermined. Post-cutoff, so
+    # this is a BSA s.63 matter.
     case = Case(
         id="case-0001",
         case_number="CASE-TEST-0001",
         case_name="Test Matter",
         matter_type="Civil",
+        proceeding_type="CIVIL_SUIT",
+        institution_date=datetime(2024, 9, 1),
     )
     session.add(case)
     record = EvidenceRecord(

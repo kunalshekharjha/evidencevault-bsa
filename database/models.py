@@ -272,6 +272,21 @@ class CertificateRecord(Base):
     expert_address = Column(Text, nullable=True)
     expert_remarks = Column(Text, nullable=True)
 
+    # ── Part B — expert qualification (P0-4) ──
+    # s.63(4) does not say who qualifies as an expert, and Pune Bar Assn.
+    # v. Union of India (SC, 22 May 2026) held that notification under
+    # s.79A IT Act is not the only route. So this is recorded, never
+    # validated: the tool states the position and the advocate decides.
+    expert_qualification = Column(String(512), nullable=True)
+    expert_examination_basis = Column(Text, nullable=True)
+    expert_s79a_notified = Column(String(16), nullable=True)  # yes|no|unknown
+
+    # ── Which statute this certificate was drawn under ──
+    # Recorded at generation time rather than derived later: the matter's
+    # facts can be corrected afterwards, and a certificate already issued
+    # was issued under the regime that applied when it was drawn.
+    regime = Column(String(16), nullable=True)  # IEA_65B | BSA_63
+
     # Metadata
     place_of_signing = Column(String(256), nullable=False)
     generated_at = Column(DateTime, default=_utcnow, nullable=False)

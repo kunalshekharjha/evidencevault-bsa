@@ -82,12 +82,23 @@ def sample_pdf_bytes():
 
 @pytest.fixture()
 def sample_case(session):
-    """Insert and return a sample Case."""
+    """
+    Insert and return a sample Case.
+
+    Carries proceeding facts because a certificate cannot be drawn for a
+    matter whose governing statute is undetermined — the template depends
+    on it. Instituted after 1 July 2024, so this fixture is a BSA s.63
+    matter, which is what the certificate tests assert against.
+    """
+    from datetime import datetime
+
     case = Case(
         id="test-case-0001",
         case_number="CASE-2024-001",
         case_name="Test vs. Test",
         matter_type="Civil",
+        proceeding_type="CIVIL_SUIT",
+        institution_date=datetime(2024, 9, 1),
     )
     session.add(case)
     session.flush()

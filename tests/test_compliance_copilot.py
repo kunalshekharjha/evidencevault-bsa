@@ -476,34 +476,66 @@ class TestKnowledgeBase:
             assert "Practice Direction" not in blob
             assert "2026/ED-" not in blob
 
+    @staticmethod
+    def _bsa_attributed(authority) -> bool:
+        """
+        Is this authority speaking for the BSA?
+
+        Both guards below are scoped to BSA-attributed authorities only.
+        'A person occupying a responsible official position' is CORRECT
+        wording for the Evidence Act s.65B(4) certificate — the defect is
+        presenting it as a BSA requirement, not using it at all. An IEA
+        authority describing s.65B in its own right must stay legal.
+        """
+        return "Bharatiya Sakshya Adhiniyam" in authority.citation
+
     def test_no_repealed_65b_wording_in_bsa_passages(self):
         """
-        's. 65B(4) Indian Evidence Act 1872' required a certificate signed
-        by a person in a 'responsible official position'. That provision is
-        repealed. The phrase must never be presented as a BSA requirement.
+        s.65B(4) Indian Evidence Act 1872 required a certificate signed by
+        a person in a 'responsible official position'. Presenting that as
+        what the BSA requires is the error this guards against.
         """
         from services.compliance_copilot import all_authorities
 
         for authority in all_authorities():
+            if not self._bsa_attributed(authority):
+                continue
             blob = (authority.citation + " " + " ".join(authority.passages))
             assert "responsible official position" not in blob.lower(), (
-                f"Repealed s.65B(4) wording leaked into {authority.key}"
+                f"Repealed s.65B(4) wording presented as BSA in "
+                f"{authority.key}"
             )
 
     def test_65b_may_only_appear_as_an_explicit_contrast(self):
         """
-        The repealed provision may be named, but only to mark the contrast
-        — never as a statement of what the BSA itself requires.
+        A BSA-attributed passage may name the old Evidence Act, but only
+        to mark the contrast — never as a statement of what the BSA
+        itself requires.
+
+        Scoped to BSA authorities so a future IEA authority, which would
+        describe s.65B as live law for pre-cutoff matters rather than as
+        repealed, is not blocked by this.
         """
         from services.compliance_copilot import all_authorities
 
         for authority in all_authorities():
+            if not self._bsa_attributed(authority):
+                continue
             for passage in authority.passages:
                 if "65B" in passage or "1872" in passage:
                     assert "repealed" in passage.lower(), (
                         f"{authority.key} mentions the old Evidence Act "
                         f"without marking it repealed: {passage[:80]}"
                     )
+
+    def test_iea_template_may_use_the_responsible_position_wording(self):
+        """
+        The narrowing above must actually permit the IEA template. That
+        phrase is correct for a s.65B(4) certificate.
+        """
+        from templates.certificate_template import IEA_RESPONSIBLE_POSITION
+
+        assert "responsible official position" in IEA_RESPONSIBLE_POSITION.lower()
 
     def test_correct_bsa_signatory_wording(self):
         """s.63(4)(c) names the person in charge, not an 'official position'."""

@@ -31,6 +31,21 @@ from reportlab.platypus import (
 
 from config.settings import APP_NAME, APP_VERSION, LEGAL_DISCLAIMER
 from templates.certificate_template import (
+    IEA_BEST_KNOWLEDGE,
+    IEA_CONDITION_PLACEHOLDERS,
+    IEA_CONDITIONS_HEADER,
+    IEA_DEVICE_PARTICULARS_HEADER,
+    IEA_HASH_NOTE,
+    IEA_IDENTIFICATION_HEADER,
+    IEA_MANNER_OF_PRODUCTION,
+    IEA_PART_A_HEADER,
+    IEA_PREAMBLE,
+    IEA_RESPONSIBLE_POSITION,
+    IEA_SECTION_65B_SUBTITLE,
+    IEA_SECTION_65B_TITLE,
+    IEA_SIGNATORY_NOTE,
+    IEA_UNVERIFIED_BANNER,
+    IEA_VERIFY_MARKERS,
     PART_B_INCOMPLETE_BANNER,
     PART_B_NOT_FILLED,
 )
@@ -535,6 +550,308 @@ def generate_certificate_text(cert_data) -> str:
     lines.append(f"Disclaimer: {LEGAL_DISCLAIMER}")
     lines.append("=" * 70)
     return "\n".join(lines)
+
+
+# ══════════════════════════════════════════════
+# 1b. SECTION 65B(4) CERTIFICATE PDF (Evidence Act 1872)
+# ══════════════════════════════════════════════
+#
+# UNCONFIRMED WORDING IS SHOWN ON THE DOCUMENT
+# ────────────────────────────────────────────
+# s.65B(4) prescribes no form, and the statutory text of the s.65B(2)
+# conditions has not been supplied to this project. Every place needing
+# that language renders a [[VERIFY]] marker in the body of the PDF, in
+# red, under a banner at the top of page one.
+#
+# The alternative — collecting placeholders in a developer report and
+# shipping a clean-looking PDF — produces a document an advocate can file
+# without ever learning it contains unconfirmed wording. The marker has to
+# be on the face of the thing that gets filed.
+
+
+def iea_markers_present(cert_data) -> list:
+    """Which [[VERIFY]] markers this certificate will carry."""
+    return list(IEA_VERIFY_MARKERS)
+
+
+def generate_iea_certificate_pdf(cert_data) -> bytes:
+    """
+    Generate a s.65B(4) Indian Evidence Act 1872 certificate PDF.
+
+    One signatory, per s.65B(4) — there is no Part B. The two-signature
+    requirement is a BSA innovation (s.63(4)(c)) and does not apply here.
+    """
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=22 * mm, rightMargin=22 * mm,
+        topMargin=22 * mm, bottomMargin=28 * mm,
+    )
+    styles = _make_styles()
+    story: list = []
+    markers = iea_markers_present(cert_data)
+    red = colors.HexColor("#B00020")
+
+    # ── Unconfirmed-wording banner, first thing on the page ──
+    if markers:
+        story.append(Paragraph(
+            '<b><font color="#B00020">' + _esc(IEA_UNVERIFIED_BANNER) + "</font></b>",
+            styles["body"],
+        ))
+        story.append(Spacer(1, 4 * mm))
+        story.append(HRFlowable(width="100%", thickness=1, color=red))
+        story.append(Spacer(1, 4 * mm))
+
+    # ── Header ──
+    story.append(Paragraph("CERTIFICATE", styles["title"]))
+    story.append(Paragraph(_esc(IEA_SECTION_65B_TITLE), styles["subtitle"]))
+    story.append(Paragraph(_esc(IEA_SECTION_65B_SUBTITLE), styles["body"]))
+    story.append(Spacer(1, 3 * mm))
+    story.append(Paragraph(
+        "Certificate No.: <b>" + _esc(cert_data.certificate_number) + "</b>",
+        styles["body"],
+    ))
+    story.append(Spacer(1, 5 * mm))
+    story.append(HRFlowable(width="100%", thickness=1, color=_GOLD))
+    story.append(Spacer(1, 4 * mm))
+
+    # ── Declarant ──
+    story.append(Paragraph(_esc(IEA_PART_A_HEADER), styles["heading"]))
+    story.append(Paragraph(_esc(IEA_PREAMBLE.format(
+        certifier_name=cert_data.certifier_name,
+        certifier_parentage=cert_data.certifier_parentage,
+        certifier_address=cert_data.certifier_address,
+    )), styles["body"]))
+    if cert_data.certifier_designation:
+        story.append(Paragraph(
+            "Designation: <b>" + _esc(cert_data.certifier_designation) + "</b>",
+            styles["body"],
+        ))
+    story.append(Spacer(1, 2 * mm))
+    story.append(Paragraph(_esc(IEA_RESPONSIBLE_POSITION), styles["body"]))
+    story.append(Spacer(1, 4 * mm))
+
+    # ── Identification of the record ──
+    story.append(Paragraph(_esc(IEA_IDENTIFICATION_HEADER), styles["heading"]))
+    record_info = [
+        ("File Name:", cert_data.file_name),
+        ("File Size:", "{:,} bytes".format(cert_data.file_size)),
+        ("File Type:", cert_data.file_type),
+    ]
+    if cert_data.case_number:
+        record_info.append(("Case Number:", cert_data.case_number))
+    if cert_data.case_name:
+        record_info.append(("Case Name:", cert_data.case_name))
+    story.append(_kv_table(record_info, styles))
+    story.append(Spacer(1, 2 * mm))
+    story.append(Paragraph(
+        '<font color="#B00020">' + _esc(IEA_MANNER_OF_PRODUCTION) + "</font>",
+        styles["body"],
+    ))
+    story.append(Spacer(1, 4 * mm))
+
+    # ── Device particulars ──
+    story.append(Paragraph(_esc(IEA_DEVICE_PARTICULARS_HEADER), styles["heading"]))
+    device_info = [("Device Type:", cert_data.device_type)]
+    for label, value in (
+        ("Make:", cert_data.device_make),
+        ("Model:", cert_data.device_model),
+        ("Colour:", cert_data.device_colour),
+        ("Serial Number:", cert_data.device_serial),
+        ("IMEI:", cert_data.device_imei),
+        ("UIN:", cert_data.device_uin),
+        ("UID:", cert_data.device_uid),
+        ("MAC Address:", cert_data.device_mac_address),
+        ("Cloud Identifier:", cert_data.device_cloud_identifier),
+        ("Owned by:", cert_data.device_owned_by),
+        ("Maintained by:", cert_data.device_maintained_by),
+        ("Managed by:", cert_data.device_managed_by),
+        ("Operated by:", cert_data.device_operated_by),
+        ("Location:", cert_data.device_location),
+    ):
+        if value:
+            device_info.append((label, value))
+    story.append(_kv_table(device_info, styles))
+    story.append(Spacer(1, 4 * mm))
+
+    # ── s.65B(2) conditions ──
+    story.append(Paragraph(_esc(IEA_CONDITIONS_HEADER), styles["heading"]))
+    for index, placeholder in enumerate(IEA_CONDITION_PLACEHOLDERS, 1):
+        story.append(Paragraph(
+            str(index) + '. <font color="#B00020">' + _esc(placeholder) + "</font>",
+            styles["body"],
+        ))
+        story.append(Spacer(1, 1.5 * mm))
+    story.append(Spacer(1, 2 * mm))
+    story.append(Paragraph(
+        '<font color="#B00020">' + _esc(IEA_BEST_KNOWLEDGE) + "</font>",
+        styles["body"],
+    ))
+    story.append(Spacer(1, 4 * mm))
+
+    # ── Hash values (optional under the Evidence Act) ──
+    story.append(Paragraph("Integrity", styles["heading"]))
+    story.append(Paragraph(_esc(IEA_HASH_NOTE), styles["body"]))
+    story.append(Spacer(1, 2 * mm))
+    story.append(_kv_table([
+        ("SHA-256:", cert_data.sha256_hash),
+        ("SHA-1:", cert_data.sha1_hash),
+        ("MD5:", cert_data.md5_hash),
+    ], styles))
+    story.append(Spacer(1, 5 * mm))
+
+    # ── Single signature ──
+    story.append(HRFlowable(width="100%", thickness=1, color=_GOLD))
+    story.append(Spacer(1, 3 * mm))
+    story.append(Paragraph(_esc(IEA_SIGNATORY_NOTE), styles["body"]))
+    story.append(Spacer(1, 5 * mm))
+
+    gen_time = cert_data.generated_at.strftime("%d/%m/%Y at %H:%M hrs")
+    sig_tbl = Table([
+        [
+            Paragraph("Place: <b>" + _esc(cert_data.place_of_signing) + "</b>", styles["body"]),
+            Paragraph("_____________________________", styles["body"]),
+        ],
+        [
+            Paragraph("Date: <b>" + _esc(gen_time) + "</b>", styles["body"]),
+            Paragraph("Signature of the Declarant", styles["label"]),
+        ],
+        [
+            Paragraph("", styles["body"]),
+            Paragraph("Name: " + _esc(cert_data.certifier_name), styles["label"]),
+        ],
+    ], colWidths=[8.5 * cm, 8.5 * cm])
+    sig_tbl.setStyle(TableStyle([
+        ("ALIGN", (0, 0), (0, -1), "LEFT"),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+    ]))
+    story.append(sig_tbl)
+
+    # ── Marker index, repeated at the foot ──
+    if markers:
+        story.append(Spacer(1, 6 * mm))
+        story.append(HRFlowable(width="100%", thickness=1, color=red))
+        story.append(Spacer(1, 2 * mm))
+        story.append(Paragraph(
+            '<b><font color="#B00020">UNCONFIRMED WORDING IN THIS DOCUMENT ('
+            + str(len(markers)) + ")</font></b>",
+            styles["body"],
+        ))
+        for index, marker in enumerate(markers, 1):
+            story.append(Paragraph(
+                '<font size=8 color="#B00020">' + str(index) + ". "
+                + _esc(marker) + "</font>",
+                styles["body"],
+            ))
+
+    story.append(Spacer(1, 6 * mm))
+    story.append(HRFlowable(width="100%", thickness=0.5, color=_LIGHT_GREY))
+    story.append(Spacer(1, 2 * mm))
+    story.append(Paragraph("<i>Disclaimer: " + LEGAL_DISCLAIMER + "</i>", styles["footer"]))
+
+    doc.build(story, onFirstPage=_add_page_border, onLaterPages=_add_page_border)
+    return buf.getvalue()
+
+
+def generate_iea_certificate_text(cert_data) -> str:
+    """Plain-text s.65B(4) certificate. Markers are kept verbatim."""
+    lines = []
+    markers = iea_markers_present(cert_data)
+
+    if markers:
+        lines.append("!" * 70)
+        lines.append(IEA_UNVERIFIED_BANNER)
+        lines.append("!" * 70)
+        lines.append("")
+
+    lines.append("=" * 70)
+    lines.append(IEA_SECTION_65B_TITLE)
+    lines.append(IEA_SECTION_65B_SUBTITLE)
+    lines.append("=" * 70)
+    lines.append("Certificate No.: " + cert_data.certificate_number)
+    lines.append("")
+    lines.append(IEA_PART_A_HEADER)
+    lines.append("-" * 40)
+    lines.append(IEA_PREAMBLE.format(
+        certifier_name=cert_data.certifier_name,
+        certifier_parentage=cert_data.certifier_parentage,
+        certifier_address=cert_data.certifier_address,
+    ))
+    if cert_data.certifier_designation:
+        lines.append("Designation: " + cert_data.certifier_designation)
+    lines.append("")
+    lines.append(IEA_RESPONSIBLE_POSITION)
+    lines.append("")
+    lines.append(IEA_IDENTIFICATION_HEADER)
+    lines.append("-" * 40)
+    lines.append("File Name : " + cert_data.file_name)
+    lines.append("File Size : {:,} bytes".format(cert_data.file_size))
+    lines.append("File Type : " + cert_data.file_type)
+    if cert_data.case_number:
+        lines.append("Case No.  : " + cert_data.case_number)
+    lines.append("")
+    lines.append(IEA_MANNER_OF_PRODUCTION)
+    lines.append("")
+    lines.append(IEA_CONDITIONS_HEADER)
+    lines.append("-" * 40)
+    for index, placeholder in enumerate(IEA_CONDITION_PLACEHOLDERS, 1):
+        lines.append(str(index) + ". " + placeholder)
+    lines.append("")
+    lines.append(IEA_BEST_KNOWLEDGE)
+    lines.append("")
+    lines.append("Integrity")
+    lines.append("-" * 40)
+    lines.append(IEA_HASH_NOTE)
+    lines.append("SHA-256 : " + cert_data.sha256_hash)
+    lines.append("SHA-1   : " + cert_data.sha1_hash)
+    lines.append("MD5     : " + cert_data.md5_hash)
+    lines.append("")
+    lines.append("=" * 70)
+    lines.append(IEA_SIGNATORY_NOTE)
+    lines.append("")
+    lines.append("Place: " + cert_data.place_of_signing)
+    lines.append("Date : " + cert_data.generated_at.strftime("%d/%m/%Y at %H:%M hrs"))
+    lines.append("")
+    lines.append("Signature of the Declarant            Name: " + cert_data.certifier_name)
+
+    if markers:
+        lines.append("")
+        lines.append("!" * 70)
+        lines.append("UNCONFIRMED WORDING IN THIS DOCUMENT (" + str(len(markers)) + ")")
+        for index, marker in enumerate(markers, 1):
+            lines.append("  " + str(index) + ". " + marker)
+        lines.append("!" * 70)
+
+    lines.append("")
+    lines.append("Disclaimer: " + LEGAL_DISCLAIMER)
+    lines.append("=" * 70)
+    return chr(10).join(lines)
+
+
+# ══════════════════════════════════════════════
+# 1c. REGIME-DRIVEN DISPATCH
+# ══════════════════════════════════════════════
+
+
+def generate_certificate_pdf_for_regime(cert_data) -> bytes:
+    """
+    Render the certificate the matter's governing statute calls for.
+
+    The two documents are genuinely different — one signatory under
+    s.65B(4), two under s.63(4)(c) — so this dispatches rather than
+    parameterising a single template.
+    """
+    if getattr(cert_data, "regime", "BSA_63") == "IEA_65B":
+        return generate_iea_certificate_pdf(cert_data)
+    return generate_certificate_pdf(cert_data)
+
+
+def generate_certificate_text_for_regime(cert_data) -> str:
+    """Plain-text counterpart of generate_certificate_pdf_for_regime."""
+    if getattr(cert_data, "regime", "BSA_63") == "IEA_65B":
+        return generate_iea_certificate_text(cert_data)
+    return generate_certificate_text(cert_data)
 
 
 # ══════════════════════════════════════════════

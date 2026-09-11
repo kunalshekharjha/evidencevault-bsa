@@ -95,3 +95,124 @@ DEVICE_TYPE_OPTIONS = [
     "Cloud Storage",
     "Other",
 ]
+
+
+# ══════════════════════════════════════════════════════════════
+# IEA s.65B(4) CERTIFICATE — Indian Evidence Act, 1872
+# ══════════════════════════════════════════════════════════════
+# For matters that were pending immediately before 1 July 2024 and so
+# remain under the Evidence Act by force of s.170(2) BSA.
+#
+# UNCONFIRMED WORDING
+# ───────────────────
+# s.65B(4) prescribes no form of certificate, and the statutory text of
+# the s.65B(2) conditions has NOT been supplied to this project. Rather
+# than paraphrase a repealed-for-new-matters provision from memory — which
+# would put invented words in an advocate's mouth on a document filed in
+# court — every place that needs the statutory language carries a
+# [[VERIFY]] marker.
+#
+# Those markers are rendered ON THE FACE of the generated certificate, not
+# collected in a developer report. A placeholder an advocate cannot see is
+# a placeholder an advocate can file by accident.
+
+IEA_SECTION_65B_TITLE = (
+    "Certificate under Section 65B(4) of the "
+    "Indian Evidence Act, 1872"
+)
+
+IEA_SECTION_65B_SUBTITLE = (
+    "In respect of a computer output tendered as evidence"
+)
+
+# Shown at the top of every generated IEA certificate while any
+# [[VERIFY]] marker remains in it.
+IEA_UNVERIFIED_BANNER = (
+    "DRAFT — CONTAINS UNCONFIRMED STATUTORY WORDING. "
+    "This certificate contains [[VERIFY]] markers where the text of the "
+    "Indian Evidence Act, 1872 is required and has not been confirmed "
+    "against the bare Act. Do not file this document until every marker "
+    "has been replaced with the correct statutory language by a qualified "
+    "legal professional."
+)
+
+IEA_PART_A_HEADER = "Declaration by the person occupying a responsible position"
+
+# Structural scaffolding, not statutory text: s.65B(4) prescribes no form.
+IEA_PREAMBLE = (
+    "I, {certifier_name}, S/o / D/o / W/o {certifier_parentage}, "
+    "residing at / employed at {certifier_address}, do hereby state as "
+    "follows in respect of the computer output described below."
+)
+
+IEA_RESPONSIBLE_POSITION = (
+    "I occupy a responsible official position in relation to the "
+    "operation of the device concerned / the management of the relevant "
+    "activities, as recorded below."
+)
+
+# ── The s.65B(2) conditions ──
+# Four conditions are set out in s.65B(2). Their statutory wording has not
+# been supplied, so each is a marker rather than a paraphrase.
+IEA_CONDITIONS_HEADER = (
+    "Conditions under Section 65B(2), stated to the best of my knowledge "
+    "and belief"
+)
+
+IEA_CONDITION_PLACEHOLDERS = (
+    "[[VERIFY: exact statutory wording of the first condition in "
+    "s.65B(2) Indian Evidence Act 1872 — regular use of the computer to "
+    "store or process information for activities regularly carried on]]",
+    "[[VERIFY: exact statutory wording of the second condition in "
+    "s.65B(2) — information of the kind contained in the electronic "
+    "record being regularly fed into the computer in the ordinary course "
+    "of those activities]]",
+    "[[VERIFY: exact statutory wording of the third condition in "
+    "s.65B(2) — the computer operating properly throughout the material "
+    "part of the period, and the effect of any operational defect]]",
+    "[[VERIFY: exact statutory wording of the fourth condition in "
+    "s.65B(2) — the information reproduced being derived from information "
+    "fed into the computer in the ordinary course of those activities]]",
+)
+
+IEA_IDENTIFICATION_HEADER = "Identification of the electronic record"
+
+IEA_MANNER_OF_PRODUCTION = (
+    "[[VERIFY: wording required by s.65B(4) for identifying the "
+    "electronic record and describing the manner in which it was "
+    "produced]]"
+)
+
+IEA_DEVICE_PARTICULARS_HEADER = "Particulars of the device"
+
+IEA_BEST_KNOWLEDGE = (
+    "[[VERIFY: the statement required by s.65B(4) that the certificate is "
+    "given to the best of the knowledge and belief of the person stating "
+    "it]]"
+)
+
+# s.65B(4) requires ONE signatory. This is the substantive difference
+# from s.63(4)(c) BSA, which requires the person in charge AND an expert.
+IEA_SIGNATORY_NOTE = (
+    "Section 65B(4) of the Indian Evidence Act, 1872 requires this "
+    "certificate to be signed by one person occupying a responsible "
+    "official position in relation to the operation of the relevant "
+    "device or the management of the relevant activities. It does not "
+    "require a second signature by an expert. That requirement is "
+    "introduced by s.63(4)(c) of the Bharatiya Sakshya Adhiniyam, 2023, "
+    "which governs proceedings instituted on or after 1 July 2024."
+)
+
+# The hash is best practice under the Evidence Act, not a requirement.
+IEA_HASH_NOTE = (
+    "The hash value(s) of the electronic record are set out below and a "
+    "Hash Report is enclosed. Section 65B does not require a hash value; "
+    "it is recorded here as evidence of integrity."
+)
+
+# Every marker that can appear in a generated IEA certificate, so the
+# document and any report can be checked against one list.
+IEA_VERIFY_MARKERS = (
+    IEA_CONDITION_PLACEHOLDERS
+    + (IEA_MANNER_OF_PRODUCTION, IEA_BEST_KNOWLEDGE)
+)
