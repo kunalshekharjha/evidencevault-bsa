@@ -21,6 +21,7 @@ from services.case_service import (
     update_case,
 )
 from services.demo_service import demo_is_loaded, load_demo_case
+from ui.regime_panel import render_regime_panel
 from config.settings import MATTER_TYPES
 
 
@@ -249,6 +250,11 @@ def _render_case_detail(case: Case, session: Session) -> None:
 
     if case.case_description:
         st.markdown(f"**Description:** {case.case_description}")
+
+    # ── Which statute governs this matter (P0-1) ──
+    st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+    render_regime_panel(case, session)
+    st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
     # ── Retention posture (managed on the Data Protection page) ──
     from services.retention_service import assess_case

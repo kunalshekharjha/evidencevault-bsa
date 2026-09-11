@@ -56,6 +56,10 @@ _CASE_FIELDS = {
     "client_name": ("Client", "Name of the instructing client"),
     "opposing_party": ("Opposing party", "Name of the opposing party"),
     "advocate_name": ("Advocate", "Name of the advocate on record"),
+    "regime_override_by": (
+        "Advocate",
+        "Name of the advocate who settled or overrode the governing statute",
+    ),
 }
 
 _EVIDENCE_FIELDS = {
@@ -106,6 +110,15 @@ _NON_PERSONAL = frozenset({
     "place_of_signing", "generated_at", "pdf_path", "timestamp",
     "event_type", "remarks", "matter_status", "closed_at", "legal_hold",
     "legal_hold_reason", "retention_years",
+    # Regime determination (P0-1). Dates of court events and the identity
+    # of the statute are facts about the proceeding, not about a person.
+    # The name of whoever recorded a decision IS personal, and is mapped
+    # in _CASE_FIELDS above rather than cleared here.
+    "proceeding_type", "institution_date", "fir_date", "cognizance_date",
+    "appeal_filing_date", "original_proceeding_date",
+    "parent_proceeding_type", "application_filing_date",
+    "original_device_produced", "regime_override",
+    "regime_override_reason", "regime_override_at",
 })
 
 

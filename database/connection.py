@@ -124,6 +124,7 @@ def init_db() -> None:
         ChainOfCustodyEvent,
         CopilotDraft,
         EvidenceRecord,
+        RegimeDecision,
     )
 
     Base.metadata.create_all(bind=engine)

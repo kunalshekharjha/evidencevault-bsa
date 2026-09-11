@@ -73,6 +73,37 @@ class Case(Base):
     legal_hold_reason = Column(Text, nullable=True)
     retention_years = Column(Integer, nullable=True)
 
+    # ── Regime determination facts (BSA 2023 vs Evidence Act 1872) ──
+    # Which statute governs the certificate turns on when the PROCEEDING
+    # was pending, not on when the record was made or filed. These are
+    # the facts services.regime_service needs; the determination itself
+    # is computed on demand rather than cached, so it can never go stale
+    # against the dates it was derived from.
+    #
+    # For an APPLICATION the date fields carry the PARENT proceeding's
+    # dates — that is what the rule requires — and the application's own
+    # filing date is recorded but never used in the logic.
+    proceeding_type = Column(String(32), nullable=True)
+    institution_date = Column(DateTime, nullable=True)
+    fir_date = Column(DateTime, nullable=True)
+    cognizance_date = Column(DateTime, nullable=True)
+    appeal_filing_date = Column(DateTime, nullable=True)
+    original_proceeding_date = Column(DateTime, nullable=True)
+    parent_proceeding_type = Column(String(32), nullable=True)
+    application_filing_date = Column(DateTime, nullable=True)
+    original_device_produced = Column(
+        Boolean, default=False, server_default=text("0"), nullable=False
+    )
+
+    # ── The advocate's decision, where one was required ──
+    # Set when a grey zone is resolved or a computed result is overridden.
+    # A reason is mandatory in both cases; the audit trail is in
+    # regime_decisions, which is append-only.
+    regime_override = Column(String(16), nullable=True)
+    regime_override_reason = Column(Text, nullable=True)
+    regime_override_by = Column(String(256), nullable=True)
+    regime_override_at = Column(DateTime, nullable=True)
+
     created_at = Column(DateTime, default=_utcnow, nullable=False)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
 
@@ -357,3 +388,52 @@ class CopilotDraft(Base):
 
     def __repr__(self) -> str:
         return f"<CopilotDraft {self.id[:8]}… [{self.status}]>"
+
+
+# ══════════════════════════════════════════════
+# REGIME DECISION LOG
+# ══════════════════════════════════════════════
+
+
+class RegimeDecision(Base):
+    """
+    Append-only record of every regime determination and every human
+    decision taken on it.
+
+    A regime determination is a legal position. Where the advocate
+    resolved a grey zone, overrode the computed result, or chose to
+    generate a certificate despite the original device being produced,
+    the record has to show what the tool computed, what the human chose
+    instead, and the reason they gave.
+
+    There is deliberately no update or delete path for this table: the
+    service layer only appends. A correction is a new row, not an edit.
+    """
+
+    __tablename__ = "regime_decisions"
+
+    id = Column(String(36), primary_key=True, default=_new_uuid)
+    case_id = Column(
+        String(36),
+        ForeignKey("cases.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    # COMPUTED | GREY_ZONE_CHOICE | OVERRIDE | GENERATE_ANYWAY
+    action = Column(String(32), nullable=False)
+
+    # What the deterministic function produced
+    computed_regime = Column(String(16), nullable=True)
+    computed_status = Column(String(32), nullable=True)
+    computed_reason = Column(Text, nullable=True)
+
+    # What the human settled on, and why
+    chosen_regime = Column(String(16), nullable=True)
+    reason = Column(Text, nullable=True)
+
+    decided_by = Column(String(256), nullable=True)
+    decided_at = Column(DateTime, default=_utcnow, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<RegimeDecision {self.id[:8]}… {self.action}>"
