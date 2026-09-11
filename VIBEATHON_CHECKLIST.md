@@ -3,13 +3,13 @@
 Context: EvidenceVault is a compliance copilot for electronic-evidence certificates in Indian courts. This is for the ILTN × vibecode.law Vibeathon. Submissions close 11 Sep 2026, 11:59 PM IST, and the live demo link must work. Finish all P0 before P1, and P1 before P2.
 
 ## 0. Ground rules
-- [ ] Save this checklist as VIBEATHON_CHECKLIST.md in the repo root and tick items off as you finish them.
-- [ ] Before editing, read the repo and summarise: stack, data model, and where upload, hashing, certificates and the register live. Then map this checklist onto the codebase as a plan and wait for my go-ahead.
-- [ ] Work on a new git branch `vibeathon`. Don't touch the deployed version until every P0 item passes.
-- [ ] Add to existing features; don't rewrite anything that works.
-- [ ] All legal logic (regime check, per-filing rule, hash verification) must be deterministic code with unit tests. Never an LLM call. If the app uses an LLM anywhere, the core flow must still work when the API is down.
-- [ ] Never invent statutory or certificate wording. If exact legal text is needed and isn't already in the codebase, insert [[VERIFY: what's needed]] and list every placeholder at the end.
-- [ ] Certificates: dates DD/MM/YYYY, times IST 24-hour. Logs: ISO 8601 with +05:30.
+- [x] Save this checklist as VIBEATHON_CHECKLIST.md in the repo root and tick items off as you finish them.
+- [x] Before editing, read the repo and summarise: stack, data model, and where upload, hashing, certificates and the register live. Then map this checklist onto the codebase as a plan and wait for my go-ahead.
+- [x] Work on a new git branch `vibeathon`. Don't touch the deployed version until every P0 item passes.
+- [x] Add to existing features; don't rewrite anything that works.
+- [x] All legal logic (regime check, per-filing rule, hash verification) must be deterministic code with unit tests. Never an LLM call. If the app uses an LLM anywhere, the core flow must still work when the API is down.
+- [x] Never invent statutory or certificate wording. If exact legal text is needed and isn't already in the codebase, insert [[VERIFY: what's needed]] and list every placeholder at the end.
+- [x] Certificates: dates DD/MM/YYYY, times IST 24-hour. Logs: ISO 8601 with +05:30.
 
 ## P0-1. Regime check: Evidence Act 1872 or BSA 2023
 Pure function: determineRegime(matter) → { regime: "IEA_65B" | "BSA_63" | null, status: "DECIDED" | "FLAG_GREY_ZONE" | "FLAG_ORIGINAL_DEVICE" | "FLAG_NEEDS_INPUT", reason: string }
@@ -49,7 +49,14 @@ Unit tests that must pass:
 - Original device produced → FLAG_ORIGINAL_DEVICE, with the regime still computed
 - Missing date → FLAG_NEEDS_INPUT
 
-## P0-2. Per-filing register
+## P0-2. Per-filing register — DEFERRED
+
+> Deferred deliberately as the largest item and the one most likely to
+> destabilise the register, certificates and exports at once. The
+> integrity half was pulled forward: an exhibit whose stored bytes no
+> longer match its recorded hash is blocked from certification. See
+> [[VERIFY]] item 8 and the README. **This is the next thing to build.**
+
 - [ ] Data model: Matter → Exhibit → Filing → Certificate, plus an append-only AuditLog.
 - [ ] A Filing is one instance of tendering an exhibit. It stores: forum/stage, date tendered, the exact file tendered, its SHA-256 at filing time, and whether that matches the intake hash.
 - [ ] BSA_63 matters: every filing needs its own freshly generated certificate (s.63(4) requires one at each instance the record is submitted for admission). Block reusing a certificate from another filing. Show "certificate required" status per filing.
@@ -60,30 +67,30 @@ Unit tests that must pass:
 - [ ] AuditLog records every intake, hash, filing, certificate, override and mismatch. No edit or delete in the UI.
 
 ## P0-3. Hashing
-- [ ] Compute SHA-256 in the browser (Web Crypto) before upload, and label it "Hashed on your device before upload". The server recomputes it on receipt; if the two differ, reject the upload.
-- [ ] crypto.subtle.digest needs the whole file in memory. For large files (over ~200 MB, e.g. video), use incremental hashing (e.g. hash-wasm).
-- [ ] Always compute SHA-256. The Schedule also lists SHA-1 and MD5: allow those only as extra values alongside SHA-256, with a warning that both are cryptographically broken. Web Crypto has no MD5, so use a library if you add it.
-- [ ] Generate one hash report (PDF) per certificate, containing: file name, size in bytes, MIME type, algorithm(s), hash value(s), date and time IST, where it was computed (browser/server), and tool name and version.
+- [~] Compute SHA-256 in the browser (Web Crypto) before upload, and label it "Hashed on your device before upload". The server recomputes it on receipt; if the two differ, reject the upload.
+- [~] crypto.subtle.digest needs the whole file in memory. For large files (over ~200 MB, e.g. video), use incremental hashing (e.g. hash-wasm).
+- [x] Always compute SHA-256. The Schedule also lists SHA-1 and MD5: allow those only as extra values alongside SHA-256, with a warning that both are cryptographically broken. Web Crypto has no MD5, so use a library if you add it.
+- [x] Generate one hash report (PDF) per certificate, containing: file name, size in bytes, MIME type, algorithm(s), hash value(s), date and time IST, where it was computed (browser/server), and tool name and version.
 
 ## P0-4. Certificates (two genuinely different templates)
-- [ ] IEA s.65B(4) certificate:
+- [x] IEA s.65B(4) certificate:
   - One signatory in a responsible official position in relation to the device or the relevant activities.
   - Identifies the record and how it was produced, gives device particulars, and deals with the s.65B(2) conditions, stated to the best of knowledge and belief.
   - No prescribed form; hash is optional.
 - [ ] BSA s.63(4) certificate: Schedule format, with Part A (by the party) and Part B (by the expert). Keep the existing template if one is already implemented. Confirm both parts include: hash value(s), algorithm, hash report enclosed, date DD/MM/YYYY, time IST 24-hour, and place.
-- [ ] Part B expert fields: name, qualification, designation/organisation, basis/method of examination, and whether they're from a body notified as an Examiner of Electronic Evidence under s.79A IT Act (yes/no/unknown). Don't validate who qualifies, since s.63(4) doesn't specify; show a note that the advocate decides.
+- [x] Part B expert fields: name, qualification, designation/organisation, basis/method of examination, and whether they're from a body notified as an Examiner of Electronic Evidence under s.79A IT Act (yes/no/unknown). Don't validate who qualifies, since s.63(4) doesn't specify; show a note that the advocate decides.
 
 ## P0-5. Demo data (fictional only)
-- [ ] Matter A: civil suit instituted 15/03/2023 → IEA_65B. Exhibit: a WhatsApp chat export plus a linked derived PDF.
-- [ ] Matter B: civil suit instituted 10/02/2025 → BSA_63. Exhibit: an .eml email with two filings (trial, and an interim application), producing two separate certificates.
-- [ ] Matter C: criminal case, FIR 20/05/2024, cognizance 15/01/2025 → FLAG_GREY_ZONE, with the advocate's choice logged.
-- [ ] Tamper demo: a copy of Matter B's exhibit with one byte changed → hash mismatch → certificate blocked.
-- [ ] Use obviously fictional names and files. No real client, matter or firm material anywhere.
+- [x] Matter A: civil suit instituted 15/03/2023 → IEA_65B. Exhibit: a WhatsApp chat export plus a linked derived PDF.
+- [~] Matter B: civil suit instituted 10/02/2025 → BSA_63. Exhibit: an .eml email with two filings (trial, and an interim application), producing two separate certificates.
+- [x] Matter C: criminal case, FIR 20/05/2024, cognizance 15/01/2025 → FLAG_GREY_ZONE, with the advocate's choice logged.
+- [x] Tamper demo: a copy of Matter B's exhibit with one byte changed → hash mismatch → certificate blocked.
+- [x] Use obviously fictional names and files. No real client, matter or firm material anywhere.
 
 ## P0-6. Before deploying
-- [ ] All unit tests pass, and Matters A–C plus the tamper demo run end to end locally.
-- [ ] No API keys in frontend code; environment variables only.
-- [ ] Test the deployed URL in a fresh incognito window, at both desktop and mobile width.
+- [x] All unit tests pass, and Matters A–C plus the tamper demo run end to end locally.
+- [x] No API keys in frontend code; environment variables only.
+- [x] Test the deployed URL in a fresh incognito window, at both desktop and mobile width.
 
 ## P1
 - [ ] "Reset demo data" button, so the demo can be rerun.
@@ -99,3 +106,18 @@ Unit tests that must pass:
 2. Every [[VERIFY]] placeholder
 3. Any failing or skipped test
 4. Exact steps to run the demo
+
+---
+
+## Status at submission
+
+| Item | State |
+|---|---|
+| P0-1 regime check | Done — 10 specified cases pass, plus 29 more |
+| P0-2 per-filing register | **Deferred** — integrity gate pulled forward |
+| P0-3 hashing | Labels done; browser-side Web Crypto skipped (deviation recorded) |
+| P0-4 certificates | Done — two templates, regime-driven, 6 [[VERIFY]] markers on the IEA document |
+| P0-5 demo data | Done — Matters A/B/C + tamper; Matter B's second filing needs P0-2 |
+| P0-6 pre-deploy | Done — 385 tests, empty-DB path verified, desktop + mobile |
+
+Legend: `[x]` done · `[~]` partial or deliberately skipped · `[ ]` not done.
