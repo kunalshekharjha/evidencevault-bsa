@@ -20,6 +20,11 @@ from services.case_service import (
     search_cases,
     update_case,
 )
+from services.demo_matters import (
+    demo_matters_loaded,
+    demo_summary_lines,
+    load_all_demo_matters,
+)
 from services.demo_service import demo_is_loaded, load_demo_case
 from ui.regime_panel import render_regime_panel
 from config.settings import MATTER_TYPES
@@ -34,29 +39,47 @@ def _render_demo_loader(session: Session) -> None:
     state.
     """
     loaded = demo_is_loaded(session)
+    matters_loaded = demo_matters_loaded(session)
 
     col_text, col_btn = st.columns([3, 1])
     with col_text:
         st.markdown(
             '<div class="info-box">'
-            "🎬 <b>Demo case</b> — a synthetic WhatsApp-export matter with "
-            "deliberately incomplete device particulars. Loading it produces "
-            "<b>1 critical, 4 warning and 3 informational</b> findings in the "
-            "Compliance Copilot, identically every time. All parties are "
+            "🎬 <b>Demo data</b> — three synthetic matters, one for each "
+            "regime outcome, plus a tamper case. All parties and files are "
             "fictional."
-            "</div>",
+            "<ul style='margin:0.4rem 0 0 1rem;font-size:0.87rem;'>"
+            + "".join(f"<li>{line}</li>" for line in demo_summary_lines())
+            + "</ul></div>",
             unsafe_allow_html=True,
         )
     with col_btn:
-        label = "🔄  Reload Demo Case" if loaded else "🎬  Load Demo Case"
-        if st.button(label, key="load_demo_case", type="secondary"):
+        label = "🔄  Reload demo data" if matters_loaded else "🎬  Load demo data"
+        if st.button(label, key="load_demo_matters", type="primary"):
+            try:
+                info = load_all_demo_matters(session)
+                session.commit()
+                st.success(
+                    f"Loaded {len(info['matters'])} matters and "
+                    f"{info['evidence_count']} exhibits, including the "
+                    f"tamper case ({info['tamper_exhibit']})."
+                )
+                st.rerun()
+            except Exception as exc:
+                session.rollback()
+                st.error(f"Could not load demo data: {exc}")
+
+        st.caption("Loading is idempotent — it rebuilds the same records.")
+
+        gap_label = "🔄  Reload gap-analysis case" if loaded else "🎬  Gap-analysis case"
+        if st.button(gap_label, key="load_demo_case", type="secondary"):
             try:
                 info = load_demo_case(session)
                 session.commit()
                 st.success(
-                    f"Demo loaded: **{info['case_number']}** — "
-                    f"{info['evidence_number']}. Open the Compliance Copilot "
-                    f"to run the gap analysis."
+                    f"Loaded **{info['case_number']}** — "
+                    f"{info['evidence_number']}. Produces 1 critical, "
+                    f"4 warning and 3 informational findings."
                 )
                 st.rerun()
             except Exception as exc:

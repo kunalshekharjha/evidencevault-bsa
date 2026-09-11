@@ -112,6 +112,46 @@ def generate_certificate_number(session: Session) -> str:
     return f"{prefix}{next_seq:04d}"
 
 
+class EvidenceTamperedError(ValueError):
+    """
+    Raised when the stored file no longer matches its recorded hash.
+
+    A hard block, not a warning. The whole point of hashing at intake is
+    that a later mismatch means the bytes are not the ones that were
+    registered — certifying them would put a false statement about the
+    identity of the electronic record on a document filed in court.
+    """
+
+    def __init__(self, result):
+        self.result = result
+        super().__init__(
+            "Integrity check failed: the stored file does not match the "
+            "hash recorded at intake. A certificate cannot be generated "
+            "for it. Re-verify the exhibit on the Evidence Register and "
+            "establish which copy is authentic."
+        )
+
+
+def assert_integrity(evidence) -> None:
+    """
+    Re-hash the stored file and compare it with the record.
+
+    Called before a certificate is drawn. An exhibit with no stored file
+    passes — some records are registered from hashes alone — but one
+    whose bytes have changed does not.
+    """
+    from services.verification_service import verify_stored_file
+
+    if not getattr(evidence, "stored_path", None):
+        return
+
+    result = verify_stored_file(evidence)
+    if not result.file_found:
+        return
+    if not result.matched:
+        raise EvidenceTamperedError(result)
+
+
 def _regime_for_evidence(evidence) -> str:
     """
     The governing statute for the matter this evidence belongs to.
@@ -159,6 +199,10 @@ def build_certificate_data(
         If any required Part A field is missing or declarations
         are not affirmed.
     """
+    # ── Integrity first ──
+    # Nothing else matters if the bytes are not the registered bytes.
+    assert_integrity(evidence)
+
     # ── Validate mandatory Part A fields ──
     required_fields = [
         "certifier_name",
