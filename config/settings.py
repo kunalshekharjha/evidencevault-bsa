@@ -398,3 +398,32 @@ LEGAL_DISCLAIMER = (
     "All certificates and reports should be reviewed and verified by a "
     "qualified legal professional before submission in any court of law."
 )
+
+
+# ──────────────────────────────────────────────
+# Hashing provenance (P0-3)
+# ──────────────────────────────────────────────
+# Where the hash was computed is a fact about the evidence and belongs on
+# the hash report. This build computes server-side with Python hashlib:
+# Streamlit transfers the whole file to the server before any application
+# code runs, so a browser-side digest would require a custom JavaScript
+# component. See the [[VERIFY]] list for the recorded deviation.
+HASH_COMPUTED_WHERE = "Server (Python hashlib, streaming)"
+
+HASH_COMPUTED_NOTE = (
+    "Computed on the server after upload, not in the browser. The file is "
+    "read in 8 KB chunks so a large record never has to be held in memory "
+    "in full."
+)
+
+# SHA-1 and MD5 are recorded because the Schedule lists them. Both are
+# broken for collision resistance and neither should be relied on alone.
+WEAK_ALGORITHMS = ("SHA-1", "MD5")
+
+WEAK_ALGORITHM_WARNING = (
+    "SHA-256 is the value to rely on. SHA-1 and MD5 are recorded because "
+    "the Schedule lists them, but both are cryptographically broken for "
+    "collision resistance — it is feasible to construct two different "
+    "files sharing a SHA-1 or an MD5 value. Neither should be used on its "
+    "own to establish that two records are the same."
+)

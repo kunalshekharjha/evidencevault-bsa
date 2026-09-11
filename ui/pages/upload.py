@@ -14,6 +14,11 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from config.settings import COC_EVENT_TYPES, DEVICE_TYPE_OPTIONS
+from config.settings import (
+    HASH_COMPUTED_NOTE,
+    HASH_COMPUTED_WHERE,
+    WEAK_ALGORITHM_WARNING,
+)
 from database.models import Case
 from services.evidence_service import create_evidence
 from services.hash_service import calculate_hashes
@@ -76,6 +81,9 @@ def render_intake_page(session: Session) -> None:
             hashes = calculate_hashes(file_bytes)
 
         st.markdown("#### 🔐 Hash Values")
+        st.caption(
+            f"🖥️ **{HASH_COMPUTED_WHERE}.** {HASH_COMPUTED_NOTE}"
+        )
         for algo, digest in hashes.items():
             st.markdown(
                 f"""
@@ -93,6 +101,12 @@ def render_intake_page(session: Session) -> None:
         # Metadata Extraction
         with st.spinner("Extracting file metadata…"):
             metadata = extract_metadata(file_bytes, file_name)
+
+        st.markdown(
+            f'<div class="warning-box" style="font-size:0.85rem;">'
+            f"⚠️ {WEAK_ALGORITHM_WARNING}</div>",
+            unsafe_allow_html=True,
+        )
 
         st.markdown("#### 📊 Extracted Metadata")
         with st.expander("View full metadata", expanded=True):

@@ -216,3 +216,39 @@ IEA_VERIFY_MARKERS = (
     IEA_CONDITION_PLACEHOLDERS
     + (IEA_MANNER_OF_PRODUCTION, IEA_BEST_KNOWLEDGE)
 )
+
+
+# ══════════════════════════════════════════════════════════════
+# RECORDED DEVIATIONS
+# ══════════════════════════════════════════════════════════════
+# Places where this build knowingly departs from the specification, so
+# they can be stated rather than discovered.
+
+DEVIATION_BROWSER_HASHING = (
+    "[[VERIFY: P0-3 specifies SHA-256 computed in the browser via Web "
+    "Crypto before upload, with the server recomputing and rejecting a "
+    "mismatch. This build computes server-side with Python hashlib "
+    "instead. Streamlit transfers the whole file to the server before any "
+    "application code runs, so browser-side hashing would require a "
+    "custom JavaScript component; that was judged not worth the risk in "
+    "the time available. Every hash report states where the value was "
+    "computed. Confirm this deviation is acceptable, or schedule the "
+    "custom component.]]"
+)
+
+DEVIATION_PER_FILING_REGISTER = (
+    "[[VERIFY: P0-2 (per-filing register) is deferred in full. Under "
+    "s.63(4) a certificate is required at each instance the record is "
+    "submitted for admission, so a Filing entity — with its own "
+    "re-hash, its own certificate, and a block on reusing one across "
+    "filings — is the architecturally correct model and is the next "
+    "thing to build. This build has no Filing entity: certificates "
+    "attach to an exhibit, not to an instance of tendering it. The "
+    "integrity half was pulled forward, so a tampered exhibit is blocked "
+    "from certification; the register itself is not present.]]"
+)
+
+ALL_DEVIATIONS = (
+    DEVIATION_BROWSER_HASHING,
+    DEVIATION_PER_FILING_REGISTER,
+)

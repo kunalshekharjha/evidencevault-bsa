@@ -198,7 +198,30 @@ Leave the key unset and the application is entirely offline.
 
 ### Known gaps
 
-Two, both material, both stated in every ROPA the application generates:
+**No per-filing register.** Under s.63(4) a certificate is required at
+each instance an electronic record is submitted for admission, so the
+correct model is Matter -> Exhibit -> Filing -> Certificate, with every
+filing carrying its own re-hash and its own certificate and with reuse
+across filings blocked. This build does not have it: certificates attach
+to an exhibit, not to an instance of tendering it, and derived exhibits
+(a chat export printed to PDF, say) are registered separately rather
+than linked to their parent.
+
+It was deferred deliberately. It is the largest item on the list and the
+one most likely to destabilise the register, the certificates and the
+exports at once, and there was not time to build it properly. The
+integrity half was pulled forward, so an exhibit whose stored bytes no
+longer match its recorded hash is blocked from certification. **This is
+the next thing to build.**
+
+**Hashing is server-side, not browser-side.** SHA-256 is computed with
+Python hashlib after upload rather than with Web Crypto before it.
+Streamlit transfers the whole file to the server before any application
+code runs, so a browser-side digest needs a custom JavaScript component.
+Every hash report states where the value was computed.
+
+Two further gaps, both material, both stated in every ROPA the
+application generates:
 
 - **No encryption at rest.** Evidence files and the SQLite database sit in
   plaintext on the host filesystem.
